@@ -1,0 +1,2 @@
+import os
+os.makedirs("static/uploads", exist_ok=True)
