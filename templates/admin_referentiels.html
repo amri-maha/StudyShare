@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Catégories et matières{% endblock %}
+{% block content %}
+<h2>Gestion des catégories et matières</h2>
+
+<div class="row mt-4">
+
+  <!-- MATIÈRES -->
+  <div class="col-lg-7 mb-4">
+    <h4>Matières</h4>
+
+    <form method="POST" action="{{ url_for('matiere_ajouter') }}" class="row g-2 mb-3">
+      <div class="col-5">
+        <input name="nom" class="form-control" placeholder="Nom de la matière" required>
+      </div>
+      <div class="col-3">
+        <input name="niveau" class="form-control" placeholder="Niveau (L1…)" required>
+      </div>
+      <div class="col-4">
+        <button class="btn btn-primary w-100">Ajouter</button>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr><th>Nom</th><th>Niveau</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for m in matieres %}
+          <tr>
+            <td>
+              <input form="mod-m{{ m.id_matiere }}" name="nom" value="{{ m.nom }}"
+                     class="form-control form-control-sm" required>
+            </td>
+            <td>
+              <input form="mod-m{{ m.id_matiere }}" name="niveau" value="{{ m.niveau }}"
+                     class="form-control form-control-sm" required>
+            </td>
+            <td class="text-end text-nowrap">
+              <form id="mod-m{{ m.id_matiere }}" method="POST"
+                    action="{{ url_for('matiere_modifier', id=m.id_matiere) }}" class="d-inline">
+                <button class="btn btn-sm btn-outline-primary">Modifier</button>
+              </form>
+              <form method="POST" action="{{ url_for('matiere_supprimer', id=m.id_matiere) }}"
+                    class="d-inline" onsubmit="return confirm('Supprimer cette matière ?');">
+                <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" class="text-muted">Aucune matière.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CATÉGORIES -->
+  <div class="col-lg-5 mb-4">
+    <h4>Catégories</h4>
+
+    <form method="POST" action="{{ url_for('categorie_ajouter') }}" class="row g-2 mb-3">
+      <div class="col-8">
+        <input name="nom" class="form-control" placeholder="Nom de la catégorie" required>
+      </div>
+      <div class="col-4">
+        <button class="btn btn-primary w-100">Ajouter</button>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr><th>Nom</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for c in categories %}
+          <tr>
+            <td>
+              <input form="mod-c{{ c.id_categorie }}" name="nom" value="{{ c.nom }}"
+                     class="form-control form-control-sm" required>
+            </td>
+            <td class="text-end text-nowrap">
+              <form id="mod-c{{ c.id_categorie }}" method="POST"
+                    action="{{ url_for('categorie_modifier', id=c.id_categorie) }}" class="d-inline">
+                <button class="btn btn-sm btn-outline-primary">Modifier</button>
+              </form>
+              <form method="POST" action="{{ url_for('categorie_supprimer', id=c.id_categorie) }}"
+                    class="d-inline" onsubmit="return confirm('Supprimer cette catégorie ?');">
+                <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="2" class="text-muted">Aucune catégorie.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

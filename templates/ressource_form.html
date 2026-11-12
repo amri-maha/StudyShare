@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Modifier' if edition else 'Ajouter' }} une ressource{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <h2>{{ 'Modifier la ressource' if edition else 'Ajouter une ressource' }}</h2>
+    <form method="POST" enctype="multipart/form-data">
+      <div class="mb-3">
+        <label class="form-label">Titre</label>
+        <input type="text" name="titre" class="form-control" maxlength="150" required
+               value="{{ ressource.titre if ressource else '' }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Description</label>
+        <textarea name="description" class="form-control" rows="3">{{ ressource.description if ressource and ressource.description else '' }}</textarea>
+      </div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label">Matière</label>
+          <select name="id_matiere" class="form-select" required>
+            <option value="">-- Choisir --</option>
+            {% for m in matieres %}
+            <option value="{{ m.id_matiere }}"
+              {% if ressource and ressource.id_matiere|string == m.id_matiere|string %}selected{% endif %}>
+              {{ m.nom }} ({{ m.niveau }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label class="form-label">Catégorie</label>
+          <select name="id_categorie" class="form-select" required>
+            <option value="">-- Choisir --</option>
+            {% for c in categories %}
+            <option value="{{ c.id_categorie }}"
+              {% if ressource and ressource.id_categorie|string == c.id_categorie|string %}selected{% endif %}>
+              {{ c.nom }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Fichier (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT – 10 Mo max)</label>
+        <input type="file" name="fichier" class="form-control"
+               accept=".pdf,.docx,.pptx,.doc,.ppt,.xlsx,.txt" {{ '' if edition else 'required' }}>
+        {% if edition %}
+        <div class="form-text">Laisse vide pour garder le fichier actuel.</div>
+        {% endif %}
+      </div>
+      <button class="btn btn-primary">{{ 'Enregistrer' if edition else 'Publier' }}</button>
+      <a href="{{ url_for('mes_publications') }}" class="btn btn-outline-secondary">Annuler</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

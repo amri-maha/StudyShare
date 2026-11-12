@@ -14,6 +14,14 @@
       <div class="ms-auto d-flex align-items-center gap-2">
         {% if current_user.is_authenticated %}
           <span class="text-white">{{ current_user.prenom }} ({{ current_user.role }})</span>
+
+          
+          {% if current_user.role == 'admin' %}
+          <a class="btn btn-warning btn-sm" href="{{ url_for('referentiels') }}">Catégories et matières</a>
+          {% endif %}
+
+          <a class="btn btn-outline-light btn-sm" href="{{ url_for('ajouter') }}">Ajouter</a>
+          <a class="btn btn-outline-light btn-sm" href="{{ url_for('mes_publications') }}">Mes publications</a>
           <a class="btn btn-light btn-sm" href="{{ url_for('logout') }}">Déconnexion</a>
         {% else %}
           <a class="btn btn-outline-light btn-sm" href="{{ url_for('login') }}">Connexion</a>

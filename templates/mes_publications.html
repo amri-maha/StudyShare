@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Mes publications{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2>Mes publications</h2>
+  <a href="{{ url_for('ajouter') }}" class="btn btn-primary">+ Ajouter une ressource</a>
+</div>
+
+<div class="table-responsive">
+<table class="table table-striped align-middle">
+  <thead>
+    <tr>
+      <th>Titre</th><th>Matière</th><th>Catégorie</th><th>Format</th>
+      <th>Taille</th><th>Vues</th><th>Téléch.</th><th>Date</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in ressources %}
+    <tr>
+      <td>{{ r.titre }}</td>
+      <td>{{ r.matiere }}</td>
+      <td>{{ r.categorie }}</td>
+      <td>{{ r.format|upper }}</td>
+      <td>{{ (r.taille / 1024)|round(1) }} Ko</td>
+      <td>{{ r.nb_vues }}</td>
+      <td>{{ r.nb_telechargements }}</td>
+      <td>{{ r.date_publication.strftime('%d/%m/%Y') }}</td>
+      <td class="text-end text-nowrap">
+        <a href="{{ url_for('modifier', id=r.id_ressource) }}" class="btn btn-sm btn-outline-primary">Modifier</a>
+        <form method="POST" action="{{ url_for('supprimer', id=r.id_ressource) }}" class="d-inline"
+              onsubmit="return confirm('Supprimer cette ressource ?');">
+          <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="text-muted">Tu n'as encore rien publié.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
