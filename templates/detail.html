@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ r.titre }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <a href="{{ url_for('mes_publications') }}" class="text-decoration-none">&larr; Retour</a>
+
+    <div class="card shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+          <h2 class="card-title">{{ r.titre }}</h2>
+          <span class="badge bg-secondary fs-6">{{ r.format|upper }}</span>
+        </div>
+
+        <p class="mt-2">
+          <span class="badge bg-primary">{{ r.categorie }}</span>
+          <span class="badge bg-info text-dark">{{ r.matiere }} ({{ r.niveau }})</span>
+          {% if r.statut == 'masque' %}<span class="badge bg-warning text-dark">Masquée</span>{% endif %}
+        </p>
+
+        <p class="card-text">{{ r.description or "Aucune description." }}</p>
+
+        <ul class="list-unstyled text-muted small">
+          <li>Publié par {{ r.auteur_prenom }} {{ r.auteur_nom }}
+              le {{ r.date_publication.strftime('%d/%m/%Y') }}</li>
+          <li>Taille : {{ (r.taille / 1024)|round(1) }} Ko</li>
+          <li>{{ r.nb_vues }} vue(s) · {{ r.nb_telechargements }} téléchargement(s)</li>
+        </ul>
+
+        <a href="{{ url_for('telecharger', id=r.id_ressource) }}" class="btn btn-success">
+          Télécharger
+        </a>
+
+        {% if current_user.role == 'admin' or current_user.id == r.id_auteur %}
+          <a href="{{ url_for('modifier', id=r.id_ressource) }}" class="btn btn-outline-primary">Modifier</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

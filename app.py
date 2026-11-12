@@ -1,7 +1,7 @@
 import os
 from functools import wraps
-
-from flask import Flask, render_template, request, redirect, url_for, flash, abort
+from flask import (Flask, render_template, request, redirect, url_for, flash,abort, send_from_directory)
+from werkzeug.utils import secure_filename
 from flask_login import (LoginManager, UserMixin, login_user, logout_user,
                          login_required, current_user)
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -444,5 +444,88 @@ def mes_publications():
 def fichier_trop_gros(e):
     flash("Fichier trop volumineux (10 Mo maximum).", "danger")
     return redirect(url_for("mes_publications"))
+#______________________________________fin etape 6__________________________________________
+
+#______________________________________debut etape 7________________________________________
+def get_ressource_detail(id):
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT r.*, m.nom AS matiere, m.niveau AS niveau, c.nom AS categorie, "
+                "u.nom AS auteur_nom, u.prenom AS auteur_prenom "
+                "FROM ressource r "
+                "JOIN matiere m ON r.id_matiere = m.id_matiere "
+                "JOIN categorie c ON r.id_categorie = c.id_categorie "
+                "JOIN utilisateur u ON r.id_auteur = u.id_utilisateur "
+                "WHERE r.id_ressource = %s",
+                (id,),
+            )
+            return cur.fetchone()
+    finally:
+        conn.close()
+
+
+def peut_voir(ressource):
+    """Une ressource masquée n'est visible que par son auteur et l'admin."""
+    if ressource["statut"] == "publie":
+        return True
+    return current_user.role == "admin" or ressource["id_auteur"] == current_user.id
+
+
+@app.route("/ressource/<int:id>")
+@login_required
+def detail(id):
+    ressource = get_ressource_detail(id)
+    if not ressource or not peut_voir(ressource):
+        abort(404)
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE ressource SET nb_vues = nb_vues + 1 WHERE id_ressource = %s", (id,))
+        conn.commit()
+    finally:
+        conn.close()
+    ressource["nb_vues"] += 1
+
+    return render_template("detail.html", r=ressource)
+
+
+@app.route("/telecharger/<int:id>")
+@login_required
+def telecharger(id):
+    ressource = get_ressource_detail(id)
+    if not ressource or not peut_voir(ressource):
+        abort(404)
+
+    chemin = os.path.join(app.config["UPLOAD_FOLDER"], ressource["nom_fichier"])
+    if not os.path.exists(chemin):
+        flash("Le fichier est introuvable sur le serveur.", "danger")
+        return redirect(url_for("detail", id=id))
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ressource SET nb_telechargements = nb_telechargements + 1 "
+                "WHERE id_ressource = %s", (id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    nom = secure_filename(ressource["titre"]) or "ressource"
+    return send_from_directory(
+        app.config["UPLOAD_FOLDER"], ressource["nom_fichier"],
+        as_attachment=True, download_name=f"{nom}.{ressource['format']}",
+    )
+
+
+@app.errorhandler(404)
+def introuvable(e):
+    return "Page ou ressource introuvable (404).", 404
+#_______________________fin etape 7___________________________________
+
+
 if __name__ == "__main__":
     app.run(debug=True)
