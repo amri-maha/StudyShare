@@ -16,5 +16,30 @@
       <button class="btn btn-primary">Se connecter</button>
     </form>
   </div>
+</div>{% extends "base.html" %}
+{% block title %}Connexion, StudyShare{% endblock %}
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+      <div class="carte-form">
+        <h2>Connexion</h2>
+        <p class="intro">Accédez à vos ressources et à vos publications.</p>
+        <form method="POST">
+          <div class="mb-3">
+            <label class="form-label" for="email">Adresse email</label>
+            <input type="email" id="email" name="email" class="form-control" placeholder="prenom.nom@exemple.com" required>
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="mot_de_passe">Mot de passe</label>
+            <input type="password" id="mot_de_passe" name="mot_de_passe" class="form-control" required>
+          </div>
+          <button class="btn btn-primary w-100 py-2">Se connecter</button>
+        </form>
+        <p class="lien-bas">Pas encore de compte ? <a href="{{ url_for('register') }}">Inscrivez-vous</a></p>
+      </div>
+    </div>
+  </div>
 </div>
+{% endblock %}
 {% endblock %}

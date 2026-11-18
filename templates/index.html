@@ -1,5 +1,58 @@
 {% extends "base.html" %}
+{% block title %}StudyShare, ressources pédagogiques entre étudiants{% endblock %}
 {% block content %}
-<h1>Bienvenue sur StudyShare</h1>
-<p>Plateforme collaborative de partage de ressources pédagogiques.</p>
+
+<section class="hero">
+  <div class="container">
+    <h1>Tous vos cours, TD et examens au même endroit</h1>
+    <p>StudyShare réunit les ressources pédagogiques des étudiants et des professeurs, classées par matière et par niveau, pour les retrouver et les partager facilement.</p>
+    {% if current_user.is_authenticated %}
+      <a class="btn btn-clair btn-lg me-2" href="{{ url_for('ajouter') }}">Partager une ressource</a>
+      <a class="btn btn-contour btn-lg" href="{{ url_for('mes_publications') }}">Mes publications</a>
+    {% else %}
+      <a class="btn btn-clair btn-lg me-2" href="{{ url_for('register') }}">Créer un compte</a>
+      <a class="btn btn-contour btn-lg" href="{{ url_for('login') }}">Se connecter</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <h2 class="section-titre">Ce que vous trouverez sur la plateforme</h2>
+    <p class="section-sous-titre">Cinq types de documents, organisés pour gagner du temps.</p>
+    <div class="row g-3">
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Cours</h3><p>Les supports de cours déposés par les professeurs et les étudiants.</p></div></div>
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Travaux dirigés</h3><p>Des séries d'exercices pour s'entraîner tout au long du semestre.</p></div></div>
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Examens</h3><p>Les anciens sujets pour préparer les contrôles et les examens.</p></div></div>
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Corrigés</h3><p>Les corrections pour vérifier son raisonnement et progresser.</p></div></div>
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Résumés</h3><p>Des fiches de révision synthétiques écrites par d'autres étudiants.</p></div></div>
+      <div class="col-md-6 col-lg-4"><div class="bloc"><h3>Favoris</h3><p>Gardez de côté les documents utiles pour les retrouver rapidement.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section pt-0">
+  <div class="container">
+    <h2 class="section-titre">Comment ça marche</h2>
+    <p class="section-sous-titre">Trois étapes suffisent.</p>
+    <div class="row g-3">
+      <div class="col-md-4"><div class="bloc"><div class="numero">1</div><h3>Créez votre compte</h3><p>Inscrivez-vous comme étudiant ou professeur avec votre adresse email.</p></div></div>
+      <div class="col-md-4"><div class="bloc"><div class="numero">2</div><h3>Déposez vos documents</h3><p>Choisissez la matière, le niveau et la catégorie, puis publiez votre fichier.</p></div></div>
+      <div class="col-md-4"><div class="bloc"><div class="numero">3</div><h3>Recherchez et téléchargez</h3><p>Retrouvez un document par matière ou par catégorie et téléchargez-le.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="bandeau">
+  <div class="container">
+    <h2 class="mb-2">Un document utile ? Partagez-le.</h2>
+    <p class="text-secondary mb-3">Chaque ressource publiée peut aider un autre étudiant à réviser.</p>
+    {% if current_user.is_authenticated %}
+      <a class="btn btn-primary btn-lg" href="{{ url_for('ajouter') }}">Ajouter une ressource</a>
+    {% else %}
+      <a class="btn btn-primary btn-lg" href="{{ url_for('register') }}">Rejoindre StudyShare</a>
+    {% endif %}
+  </div>
+</section>
+
 {% endblock %}

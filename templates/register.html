@@ -1,25 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Inscription{% endblock %}
+{% block title %}Inscription, StudyShare{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-6">
-    <h2>Inscription</h2>
-    <form method="POST">
-      <div class="mb-3"><label class="form-label">Nom</label>
-        <input type="text" name="nom" class="form-control" required></div>
-      <div class="mb-3"><label class="form-label">Prénom</label>
-        <input type="text" name="prenom" class="form-control" required></div>
-      <div class="mb-3"><label class="form-label">Email</label>
-        <input type="email" name="email" class="form-control" required></div>
-      <div class="mb-3"><label class="form-label">Mot de passe (8 caractères minimum)</label>
-        <input type="password" name="mot_de_passe" class="form-control" minlength="8" required></div>
-      <div class="mb-3"><label class="form-label">Je suis</label>
-        <select name="role" class="form-select">
-          <option value="etudiant">Étudiant</option>
-          <option value="professeur">Professeur</option>
-        </select></div>
-      <button class="btn btn-primary">Créer mon compte</button>
-    </form>
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+      <div class="carte-form">
+        <h2>Créer un compte</h2>
+        <p class="intro">Rejoignez la plateforme pour consulter et partager des ressources.</p>
+        <form method="POST">
+          <div class="row">
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="prenom">Prénom</label>
+              <input type="text" id="prenom" name="prenom" class="form-control" required>
+            </div>
+            <div class="col-sm-6 mb-3">
+              <label class="form-label" for="nom">Nom</label>
+              <input type="text" id="nom" name="nom" class="form-control" required>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="email">Adresse email</label>
+            <input type="email" id="email" name="email" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="role">Je suis</label>
+            <select id="role" name="role" class="form-select" required>
+              <option value="etudiant">Étudiant</option>
+              <option value="professeur">Professeur</option>
+            </select>
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="mot_de_passe">Mot de passe</label>
+            <input type="password" id="mot_de_passe" name="mot_de_passe" class="form-control" minlength="6" required>
+          </div>
+          <button class="btn btn-primary w-100 py-2">Créer mon compte</button>
+        </form>
+        <p class="lien-bas">Déjà inscrit ? <a href="{{ url_for('login') }}">Connectez-vous</a></p>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}
