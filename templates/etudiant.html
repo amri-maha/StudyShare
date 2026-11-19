@@ -1,0 +1,104 @@
+{% extends "espace.html" %}
+{% from "_macros.html" import carte %}
+{% block title %}Espace étudiant, StudyShare{% endblock %}
+
+{% block sidebar %}
+  <div class="side-titre">Navigation</div>
+  <a class="side-lien {{ 'actif' if not request.args.get('favoris') }}" href="{{ url_for('espace_etudiant') }}">Ressources</a>
+  <a class="side-lien {{ 'actif' if request.args.get('favoris') }}" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
+  <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
+  <a class="side-lien" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+  {% if favoris_recents %}
+  <div class="side-fav">
+    <div class="side-titre" style="margin-left:0">Favoris récents</div>
+    {% for f in favoris_recents %}<a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>{% endfor %}
+  </div>
+  {% endif %}
+{% endblock %}
+
+{% block espace %}
+<div class="entete">
+  <div>
+    <h2>Bonjour, {{ current_user.prenom }}</h2>
+    <p>Retrouvez, téléchargez et partagez vos ressources de cours.</p>
+  </div>
+</div>
+
+<form method="GET" class="boite">
+  {% if request.args.get('favoris') %}<input type="hidden" name="favoris" value="1">{% endif %}
+  <div class="row g-2">
+    <div class="col-lg-4">
+      <input type="text" name="q" class="form-control" placeholder="Rechercher par titre ou mot-clé" value="{{ request.args.get('q', '') }}">
+    </div>
+    <div class="col-lg-2 col-md-4">
+      <select name="matiere" class="form-select">
+        <option value="">Matière : toutes</option>
+        {% for m in matieres %}
+        <option value="{{ m.id }}" {% if request.args.get('matiere') == m.id|string %}selected{% endif %}>{{ m.nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-2 col-md-4">
+      <select name="niveau" class="form-select">
+        <option value="">Niveau : tous</option>
+        {% for n in niveaux %}
+        <option value="{{ n }}" {% if request.args.get('niveau') == n %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-2 col-md-4">
+      <select name="categorie" class="form-select">
+        <option value="">Type : tous</option>
+        {% for c in categories %}
+        <option value="{{ c.id }}" {% if request.args.get('categorie') == c.id|string %}selected{% endif %}>{{ c.nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-2"><button class="btn btn-primary w-100">Rechercher</button></div>
+  </div>
+</form>
+
+<div class="compte-res">{{ ressources|length }} ressource{{ 's' if ressources|length > 1 }} trouvée{{ 's' if ressources|length > 1 }}</div>
+
+{% if ressources %}
+<div class="grille-3">
+  {% for r in ressources %}{{ carte(r) }}{% endfor %}
+</div>
+{% else %}
+<div class="boite text-center text-secondary">Aucune ressource ne correspond à votre recherche.</div>
+{% endif %}
+
+<div class="modal fade" id="modalSignal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form class="modal-content" method="POST" id="formSignal">
+      <div class="modal-header">
+        <h5 class="modal-title">Signaler cette ressource</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">Motif</label>
+        <select name="motif" class="form-select mb-3" required>
+          <option value="">Choisir un motif</option>
+          <option>Contenu inapproprié</option>
+          <option>Droit d'auteur</option>
+          <option>Document sans rapport avec la matière</option>
+          <option>Fichier corrompu</option>
+        </select>
+        <label class="form-label">Précisions (facultatif)</label>
+        <textarea name="details" class="form-control" rows="3"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Annuler</button>
+        <button class="btn btn-primary">Envoyer le signalement</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('[data-action]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      document.getElementById('formSignal').action = a.dataset.action;
+    });
+  });
+</script>
+{% endblock %}

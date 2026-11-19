@@ -4,8 +4,12 @@
 
 <section class="hero">
   <div class="container">
-    <h1>Tous vos cours, TD et examens au même endroit</h1>
-    <p>StudyShare réunit les ressources pédagogiques des étudiants et des professeurs, classées par matière et par niveau, pour les retrouver et les partager facilement.</p>
+    <h1>Marre de chercher vos cours et documents partout ? 📚</h1>
+    <p>Vous rêvez d'un seul endroit où retrouver toutes vos ressources pédagogiques,
+       bien organisées et faciles d'accès ?</p>
+      <br><h3 style="color: rgb(255, 255, 255);">StudyShare est la solution qu'il vous faut !</h3>
+      <p> Une plateforme qui rassemble cours, TD, examens et corrigés, partagés par les étudiants et les professeurs.
+ Tout ce dont vous avez besoin, au même endroit !</p>
     {% if current_user.is_authenticated %}
       <a class="btn btn-clair btn-lg me-2" href="{{ url_for('ajouter') }}">Partager une ressource</a>
       <a class="btn btn-contour btn-lg" href="{{ url_for('mes_publications') }}">Mes publications</a>

@@ -1,0 +1,92 @@
+{% extends "espace.html" %}
+{% block title %}Administration, StudyShare{% endblock %}
+
+{% block sidebar %}
+  <div class="side-titre">Administration</div>
+  <a class="side-lien actif" href="{{ url_for('espace_admin') }}">Tableau de bord</a>
+  <a class="side-lien" href="#utilisateurs">Utilisateurs et rôles</a>
+  <a class="side-lien" href="{{ url_for('referentiels') }}">Catégories et matières</a>
+  <a class="side-lien" href="#signalements">Signalements
+    {% if stats.signalements %}<span class="compteur">{{ stats.signalements }}</span>{% endif %}</a>
+{% endblock %}
+
+{% block espace %}
+<div class="entete">
+  <div>
+    <h2>Tableau de bord</h2>
+    <p>Gérez les comptes, les catégories et les contenus de la plateforme.</p>
+  </div>
+</div>
+
+<div class="grille-4">
+  <div class="boite stat"><div class="n">{{ stats.utilisateurs }}</div><div class="l">Utilisateurs</div></div>
+  <div class="boite stat"><div class="n">{{ stats.ressources }}</div><div class="l">Ressources publiées</div></div>
+  <div class="boite stat"><div class="n {{ 'alerte' if stats.signalements }}">{{ stats.signalements }}</div><div class="l">Signalements en attente</div></div>
+  <div class="boite stat"><div class="n">{{ categories|length }}</div><div class="l">Catégories</div></div>
+</div>
+
+<div class="deux-col">
+  <div class="boite" id="utilisateurs">
+    <h3>Comptes et rôles</h3>
+    <div class="table-responsive">
+      <table class="tableau">
+        <tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th>Action</th></tr>
+        {% for u in utilisateurs %}
+        <tr>
+          <td><b>{{ u.prenom }} {{ u.nom }}</b><br><small>{{ u.email }}</small></td>
+          <td>
+            <form method="POST" action="{{ url_for('changer_role', id=u.id) }}">
+              <select name="role" class="form-select form-select-sm" onchange="this.form.submit()"
+                      {% if u.id == current_user.id %}disabled{% endif %}>
+                {% for r in ['etudiant', 'professeur', 'admin'] %}
+                <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r|capitalize }}</option>
+                {% endfor %}
+              </select>
+            </form>
+          </td>
+          <td class="{{ 'statut-actif' if u.actif else 'statut-susp' }}">{{ 'Actif' if u.actif else 'Bloqué' }}</td>
+          <td>
+            {% if u.id != current_user.id %}
+            <form method="POST" action="{{ url_for('basculer_compte', id=u.id) }}">
+              <button class="btn {{ 'btn-outline-primary' if u.actif else 'btn-primary' }} btn-sm">
+                {{ 'Bloquer' if u.actif else 'Réactiver' }}
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+
+  <div class="boite" id="signalements">
+    <h3>Signalements à traiter</h3>
+    {% for s in signalements %}
+    <div class="sigi">
+      <b>{{ s.titre }}</b>
+      <small>Motif : {{ s.motif }}<br>Signalé par {{ s.signale_par }}, le {{ s.date_signalement.strftime('%d/%m/%Y') }}</small>
+      <form method="POST" action="{{ url_for('traiter_signalement', id=s.id) }}" class="actions">
+        <button name="action" value="supprimer" class="btn btn-danger-contour btn-sm"
+                onclick="return confirm('Supprimer cette ressource ?')">Supprimer la ressource</button>
+        <button name="action" value="ignorer" class="btn btn-outline-primary btn-sm">Ignorer</button>
+      </form>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">Aucun signalement en attente.</p>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="deux-egal">
+  <div class="boite">
+    <h3>Catégories</h3>
+    <div class="chips">{% for c in categories %}<span class="chip">{{ c.nom }}</span>{% endfor %}</div>
+  </div>
+  <div class="boite">
+    <h3>Matières</h3>
+    <div class="chips mb-3">{% for m in matieres %}<span class="chip">{{ m.nom }}</span>{% endfor %}</div>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('referentiels') }}">Gérer les catégories et matières</a>
+  </div>
+</div>
+{% endblock %}

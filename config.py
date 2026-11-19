@@ -5,7 +5,8 @@ class Config:
 
     DB_HOST = "localhost"    # Adresse du serveur de base de données/MYSQL
     DB_USER = "root"         # Nom d'utilisateur pour se connecter à la base de données.
-    DB_PASSWORD = ""          # vide avec XAMPP
+    import os
+    DB_PASSWORD = os.getenv("DB_PASSWORD")
     DB_NAME = "studyshare"    # Nom de la base de données.
 
 

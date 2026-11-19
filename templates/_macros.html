@@ -1,0 +1,19 @@
+{% macro carte(r) %}
+{% set cls = {'Cours':'cours','TD':'td','Examen':'examen','Corrigé':'corrige','Résumé':'resume'}.get(r.categorie, 'cours') %}
+<div class="res">
+  <div class="res-top">
+    <span class="ty ty-{{ cls }}">{{ r.categorie }}</span>
+    <form method="POST" action="{{ url_for('toggle_favori', id=r.id) }}">
+      <button class="btn-fav {{ 'on' if r.est_favori }}" title="Favori">&#9733;</button>
+    </form>
+  </div>
+  <h3><a href="{{ url_for('detail', id=r.id) }}">{{ r.titre }}</a></h3>
+  <div class="res-meta">{{ r.matiere }} · {{ r.niveau }}</div>
+  <div class="res-aut">Publié par {{ r.auteur }}, le {{ r.date_publication.strftime('%d/%m/%Y') }}</div>
+  <div class="res-bas">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('telecharger', id=r.id) }}">Télécharger</a>
+    <a href="#" class="sig" data-bs-toggle="modal" data-bs-target="#modalSignal"
+       data-action="{{ url_for('signaler', id=r.id) }}">Signaler</a>
+  </div>
+</div>
+{% endmacro %}

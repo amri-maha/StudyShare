@@ -1,6 +1,8 @@
+# importation des modules nécessaires
 import os
 from functools import wraps
 from flask import (Flask, render_template, request, redirect, url_for, flash,abort, send_from_directory)
+from flask import Flask, session
 from werkzeug.utils import secure_filename
 from flask_login import (LoginManager, UserMixin, login_user, logout_user,
                          login_required, current_user)
@@ -18,11 +20,20 @@ app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "static", "uploads")  
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)  # creer le dossier de stockage des fichiers uploadés s'il n'existe pas
 
 login_manager = LoginManager(app)      
-login_manager.login_view = "login"     
+login_manager.login_view = "login"    
+@app.before_request
+def memoriser_derniere_page():
+    if (
+        current_user.is_authenticated
+        and request.method == "GET"
+        and request.endpoint not in ("index", "login", "register", "logout", "static")
+    ):
+        session["derniere_page"] = request.full_path.rstrip("?") 
 login_manager.login_message = "Veuillez vous connecter."
 login_manager.login_message_category = "warning"
-
-
+# ================================================================
+# 1) UTILISATEUR CONNECTÉ ET GESTION DE LA SESSION
+#Cette classe représente un utilisateur connecté dans Flask-Login.
 class User(UserMixin):
     def __init__(self, row):
         self.id = row["id_utilisateur"]
@@ -32,7 +43,8 @@ class User(UserMixin):
         self.role = row["role"]
         self.statut = row["statut"]
 
-
+# Flask-Login appelle cette fonction pour retrouver un utilisateur
+# à partir de son identifiant enregistré dans la session.
 @login_manager.user_loader
 def load_user(user_id):
     conn = get_db()
@@ -44,7 +56,8 @@ def load_user(user_id):
         conn.close()
     return User(row) if row else None
 
-
+# Il vérifie d’abord que l’utilisateur est connecté, puis que son rôle
+# fait partie des rôles autorisés. Sinon, il renvoie une erreur HTTP 403
 def role_required(*roles):
     def decorator(f):
         @wraps(f)
@@ -56,12 +69,141 @@ def role_required(*roles):
         return wrapper
     return decorator
 
-
+# ================================================================
+# 2) ACCUEIL, INSCRIPTION, CONNEXION ET DÉCONNEXION
+# Une route associe une adresse URL à une fonction Python.
 @app.route("/")
 def index():
+    if current_user.is_authenticated:
+        derniere_page = session.get("derniere_page")
+
+        if derniere_page:
+            return redirect(derniere_page)
+
+        if current_user.role == "etudiant":
+            return redirect(url_for("espace_etudiant"))
+        elif current_user.role == "professeur":
+            return redirect(url_for("espace_professeur"))
+        elif current_user.role == "admin":
+            return redirect(url_for("espace_admin"))
+
     return render_template("index.html")
 
+# Espace étudiant : recherche et consultation des ressources publiées,
+# avec filtres (mot-clé, matière, niveau, catégorie) et favoris.
+@app.route("/espace-etudiant")
+@role_required("etudiant")
+def espace_etudiant():
+    uid = current_user.id
+    sql = ("SELECT r.id_ressource AS id, r.titre, c.nom AS categorie, m.nom AS matiere, "
+           "m.niveau, CONCAT(u.prenom, ' ', u.nom) AS auteur, r.date_publication, "
+           "EXISTS(SELECT 1 FROM favori f WHERE f.id_ressource = r.id_ressource "
+           "AND f.id_utilisateur = %s) AS est_favori "
+           "FROM ressource r "
+           "JOIN utilisateur u ON r.id_auteur = u.id_utilisateur "
+           "JOIN matiere m ON r.id_matiere = m.id_matiere "
+           "JOIN categorie c ON r.id_categorie = c.id_categorie "
+           "WHERE r.statut = 'publie'")
+    params = [uid]
 
+    q = request.args.get("q", "").strip()
+    if q:
+        sql += " AND (r.titre LIKE %s OR r.description LIKE %s)"
+        params += [f"%{q}%", f"%{q}%"]
+    if request.args.get("matiere"):
+        sql += " AND r.id_matiere = %s"
+        params.append(request.args["matiere"])
+    if request.args.get("niveau"):
+        sql += " AND m.niveau = %s"
+        params.append(request.args["niveau"])
+    if request.args.get("categorie"):
+        sql += " AND r.id_categorie = %s"
+        params.append(request.args["categorie"])
+    if request.args.get("favoris"):
+        sql += (" AND EXISTS(SELECT 1 FROM favori f2 WHERE f2.id_ressource = r.id_ressource "
+                "AND f2.id_utilisateur = %s)")
+        params.append(uid)
+    sql += " ORDER BY r.date_publication DESC"
+
+    ressources = run_read(sql, params)
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY niveau, nom")
+    categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
+    niveaux = [n["niveau"] for n in run_read("SELECT DISTINCT niveau FROM matiere ORDER BY niveau")]
+    nb_favoris = run_read("SELECT COUNT(*) AS n FROM favori WHERE id_utilisateur = %s",
+                          (uid,), one=True)["n"]
+    favoris_recents = run_read(
+        "SELECT r.id_ressource AS id, r.titre FROM favori f "
+        "JOIN ressource r ON r.id_ressource = f.id_ressource "
+        "WHERE f.id_utilisateur = %s ORDER BY f.date_ajout DESC LIMIT 3", (uid,))
+    return render_template("etudiant.html", ressources=ressources, matieres=matieres,
+                           categories=categories, niveaux=niveaux, nb_favoris=nb_favoris,
+                           favoris_recents=favoris_recents)
+
+
+# Espace professeur : ses publications, quelques statistiques et le formulaire de dépôt.
+@app.route("/espace-professeur")
+@role_required("professeur")
+def espace_professeur():
+    publications = run_read(
+        "SELECT r.id_ressource AS id, r.titre, r.nb_telechargements, r.date_publication, "
+        "c.nom AS categorie, m.nom AS matiere, m.niveau "
+        "FROM ressource r "
+        "JOIN matiere m ON r.id_matiere = m.id_matiere "
+        "JOIN categorie c ON r.id_categorie = c.id_categorie "
+        "WHERE r.id_auteur = %s ORDER BY r.date_publication DESC", (current_user.id,))
+    nb_signalements = run_read(
+        "SELECT COUNT(*) AS n FROM signalement s "
+        "JOIN ressource r ON r.id_ressource = s.id_ressource "
+        "WHERE r.id_auteur = %s AND s.traite = 0", (current_user.id,), one=True)["n"]
+    stats = {"publications": len(publications),
+             "telechargements": sum(p["nb_telechargements"] for p in publications),
+             "signalements": nb_signalements}
+    categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
+    matieres = run_read("SELECT id_matiere AS id, CONCAT(nom, ' (', niveau, ')') AS nom "
+                        "FROM matiere ORDER BY niveau, nom")
+    return render_template("professeur.html", publications=publications, stats=stats,
+                           categories=categories, matieres=matieres)
+
+
+# Espace administrateur : comptes, rôles, signalements et référentiels.
+@app.route("/espace-admin")
+@role_required("admin")
+def espace_admin():
+    stats = {
+        "utilisateurs": run_read("SELECT COUNT(*) AS n FROM utilisateur", one=True)["n"],
+        "ressources": run_read("SELECT COUNT(*) AS n FROM ressource WHERE statut = 'publie'",
+                               one=True)["n"],
+        "signalements": run_read("SELECT COUNT(*) AS n FROM signalement WHERE traite = 0",
+                                 one=True)["n"],
+    }
+    utilisateurs = run_read(
+        "SELECT id_utilisateur AS id, prenom, nom, email, role, (statut = 'actif') AS actif "
+        "FROM utilisateur ORDER BY date_inscription DESC")
+    signalements = run_read(
+        "SELECT s.id_signalement AS id, r.titre, s.motif, "
+        "CONCAT(u.prenom, ' ', u.nom) AS signale_par, s.date_signalement "
+        "FROM signalement s "
+        "JOIN ressource r ON r.id_ressource = s.id_ressource "
+        "JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur "
+        "WHERE s.traite = 0 ORDER BY s.date_signalement DESC")
+    categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY niveau, nom")
+    return render_template("admin.html", stats=stats, utilisateurs=utilisateurs,
+                           signalements=signalements, categories=categories, matieres=matieres)
+
+
+# Redirige l'utilisateur connecté vers l'espace qui correspond à son rôle.
+@app.route("/espace")
+@login_required
+def espace():
+    if current_user.role == "admin":
+        return redirect(url_for("espace_admin"))
+    if current_user.role == "professeur":
+        return redirect(url_for("espace_professeur"))
+    return redirect(url_for("espace_etudiant"))
+
+# GET : afficher le formulaire d’inscription.
+# POST : récupérer les champs envoyés par le formulaire et créer le compte.
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -70,7 +212,7 @@ def register():
         email = request.form["email"].strip().lower()
         mdp = request.form["mot_de_passe"]
         role = request.form.get("role", "etudiant")
-
+        # Toute valeur de rôle non autorisée est remplacée par "etudiant".
         if role not in ("etudiant", "professeur"):
             role = "etudiant"
         if len(mdp) < 8:
@@ -85,6 +227,8 @@ def register():
                     flash("Cet email est déjà utilisé.", "danger")
                     return render_template("register.html")
                 cur.execute(
+                    # Ajouter le nouvel utilisateur. Le mot de passe est haché
+                    # avant stockage : on ne conserve pas le mot de passe en clair.                    
                     "INSERT INTO utilisateur (nom, prenom, email, mot_de_passe, role) "
                     "VALUES (%s, %s, %s, %s, %s)",
                     (nom, prenom, email, generate_password_hash(mdp), role),
@@ -96,7 +240,6 @@ def register():
         flash("Compte créé, vous pouvez vous connecter.", "success")
         return redirect(url_for("login"))
     return render_template("register.html")
-
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -116,13 +259,23 @@ def login():
             if row["statut"] == "bloque":
                 flash("Votre compte est bloqué.", "danger")
                 return render_template("login.html")
+
             login_user(User(row))
             flash("Connexion réussie.", "success")
-            return redirect(url_for("index"))
+
+            if row["role"] == "etudiant":
+                return redirect(url_for("espace_etudiant"))
+
+            elif row["role"] == "professeur":
+                return redirect(url_for("espace_professeur"))
+
+            elif row["role"] == "admin":
+                return redirect(url_for("espace_admin"))
+
         flash("Email ou mot de passe incorrect.", "danger")
+
     return render_template("login.html")
-
-
+# Déconnecter l’utilisateur et effacer sa session.
 @app.route("/logout")
 @login_required
 def logout():
@@ -130,18 +283,21 @@ def logout():
     flash("Vous êtes déconnecté.", "info")
     return redirect(url_for("index"))
 
-
+# Route de test : accessible uniquement à un utilisateur ayant le rôle admin.
 @app.route("/admin-test")
 @role_required("admin")
 def admin_test():
     return "Page réservée à l'administrateur."
 
-
+# Route de test : accessible uniquement à un utilisateur ayant le rôle admin.
 @app.errorhandler(403)
 def forbidden(e):
     return "Accès interdit (403) : vous n'avez pas le droit d'ouvrir cette page.", 403
 
-
+# ================================================================
+# 3) FONCTION UTILITAIRE POUR LES ÉCRITURES SQL
+# Réutilisable pour INSERT, UPDATE et DELETE.
+# `params` contient les valeurs à insérer dans les marqueurs %s.
 def run_write(sql, params):
     """Exécute un INSERT/UPDATE/DELETE. Renvoie False si la base refuse (ex. ligne encore utilisée)."""
     conn = get_db()
@@ -156,7 +312,20 @@ def run_write(sql, params):
     finally:
         conn.close()
 
+# Fonction utilitaire pour les lectures SQL (SELECT).
+# one=True renvoie une seule ligne (ou None), sinon la liste de toutes les lignes.
+def run_read(sql, params=(), one=False):
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchone() if one else cur.fetchall()
+    finally:
+        conn.close()
 
+# ================================================================
+# 4) ADMIN : AFFICHER ET GÉRER LES RÉFÉRENTIELS
+# Cette page charge les matières et les catégories depuis la base.
 @app.route("/admin/referentiels")
 @role_required("admin")
 def referentiels():
@@ -171,8 +340,10 @@ def referentiels():
         conn.close()
     return render_template("admin_referentiels.html", matieres=matieres, categories=categories)
 
-
+# Chaque opération d’ajout/modification/suppression est envoyée en POST.
+# Le rôle admin est obligatoire pour toutes ces routes.
 # ---------- Matières ----------
+# Lire les champs du formulaire puis ajouter une matière si les champs sont remplis.
 @app.route("/admin/matiere/ajouter", methods=["POST"])
 @role_required("admin")
 def matiere_ajouter():
@@ -185,7 +356,7 @@ def matiere_ajouter():
         flash("Matière ajoutée.", "success")
     return redirect(url_for("referentiels"))
 
-
+# `<int:id>` est l’identifiant de la matière à modifier, transmis dans l’URL.
 @app.route("/admin/matiere/<int:id>/modifier", methods=["POST"])
 @role_required("admin")
 def matiere_modifier(id):
@@ -198,7 +369,7 @@ def matiere_modifier(id):
         flash("Matière modifiée.", "success")
     return redirect(url_for("referentiels"))
 
-
+# Supprimer une matière. La base peut refuser si des ressources l’utilisent
 @app.route("/admin/matiere/<int:id>/supprimer", methods=["POST"])
 @role_required("admin")
 def matiere_supprimer(id):
@@ -208,8 +379,9 @@ def matiere_supprimer(id):
         flash("Impossible de supprimer : des ressources utilisent cette matière.", "danger")
     return redirect(url_for("referentiels"))
 
-
+# Même principe que pour les matières, mais pour la table categorie.
 # ---------- Catégories ----------
+# Ajouter une nouvelle catégorie à partir du formulaire administrateur.
 @app.route("/admin/categorie/ajouter", methods=["POST"])
 @role_required("admin")
 def categorie_ajouter():
@@ -221,7 +393,7 @@ def categorie_ajouter():
         flash("Catégorie ajoutée.", "success")
     return redirect(url_for("referentiels"))
 
-
+# Modifier le nom de la catégorie dont l’identifiant est passé dans l’URL.
 @app.route("/admin/categorie/<int:id>/modifier", methods=["POST"])
 @role_required("admin")
 def categorie_modifier(id):
@@ -233,7 +405,7 @@ def categorie_modifier(id):
         flash("Catégorie modifiée.", "success")
     return redirect(url_for("referentiels"))
 
-
+# Supprimer une catégorie si aucune ressource ne dépend encore d’elle.
 @app.route("/admin/categorie/<int:id>/supprimer", methods=["POST"])
 @role_required("admin")
 def categorie_supprimer(id):
@@ -246,11 +418,12 @@ def categorie_supprimer(id):
 
 ALLOWED_EXTENSIONS = {"pdf", "docx", "pptx", "doc", "ppt", "xlsx", "txt"}
 
-
+# Vérifier l’extension du nom de fichier (PDF, DOCX, PPTX, etc.)
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
-
+# Enregistrer le fichier dans UPLOAD_FOLDER sous un nom unique.
+# Le nom unique évite que deux fichiers portant le même nom se remplacent.
 def save_upload(fichier):
     """Enregistre le fichier sous un nom unique. Renvoie (nom_stocké, extension, taille)."""
     ext = fichier.filename.rsplit(".", 1)[1].lower()
@@ -259,13 +432,13 @@ def save_upload(fichier):
     fichier.save(path)
     return stored, ext, os.path.getsize(path)
 
-
+#Supprimer physiquement un fichier du dossier de téléversement s’il existe.
 def delete_file(stored):
     path = os.path.join(app.config["UPLOAD_FOLDER"], stored)
     if os.path.exists(path):
         os.remove(path)
 
-
+# Récupérer les listes nécessaires aux menus déroulants du formulaire ressource.
 def get_referentiels():
     conn = get_db()
     try:
@@ -278,7 +451,7 @@ def get_referentiels():
         conn.close()
     return matieres, categories
 
-
+# Chercher une ressource par son identifiant. Renvoie une ligne ou None.
 def get_ressource(id):
     conn = get_db()
     try:
@@ -288,7 +461,8 @@ def get_ressource(id):
     finally:
         conn.close()
 
-
+# Lire et valider les champs texte et les identifiants envoyés par le formulaire.
+# La fonction renvoie les valeurs saisies ainsi qu’une liste d’erreurs éventuelles.
 def lire_formulaire(matieres, categories):
     titre = request.form.get("titre", "").strip()
     description = request.form.get("description", "").strip()
@@ -303,7 +477,10 @@ def lire_formulaire(matieres, categories):
         erreurs.append("Catégorie invalide.")
     return titre, description, id_matiere, id_categorie, erreurs
 
-
+# ================================================================
+# 6) PUBLIER UNE NOUVELLE RESSOURCE
+# Autorisé ici aux étudiants, professeurs et administrateurs.
+# GET affiche le formulaire ; POST traite les données et le fichier envoyé.
 @app.route("/ajouter", methods=["GET", "POST"])
 @role_required("etudiant", "professeur", "admin")
 def ajouter():
@@ -343,7 +520,7 @@ def ajouter():
     return render_template("ressource_form.html", ressource=None, edition=False,
                            matieres=matieres, categories=categories)
 
-
+# Modifier une ressource existante : seul son auteur ou un admin peut le faire.
 @app.route("/modifier/<int:id>", methods=["GET", "POST"])
 @login_required
 def modifier(id):
@@ -398,7 +575,7 @@ def modifier(id):
     return render_template("ressource_form.html", ressource=ressource, edition=True,
                            matieres=matieres, categories=categories)
 
-
+# Supprimer une ressource : l’auteur ou un administrateur est autorisé.
 @app.route("/supprimer/<int:id>", methods=["POST"])
 @login_required
 def supprimer(id):
@@ -419,7 +596,7 @@ def supprimer(id):
     flash("Ressource supprimée.", "success")
     return redirect(url_for("mes_publications"))
 
-
+# Afficher uniquement les ressources publiées par l’utilisateur connecté
 @app.route("/mes-publications")
 @login_required
 def mes_publications():
@@ -439,14 +616,13 @@ def mes_publications():
         conn.close()
     return render_template("mes_publications.html", ressources=ressources)
 
-
+# Erreur HTTP 413 : le fichier envoyé dépasse la taille maximale configurée
 @app.errorhandler(413)
 def fichier_trop_gros(e):
     flash("Fichier trop volumineux (10 Mo maximum).", "danger")
     return redirect(url_for("mes_publications"))
-#______________________________________fin etape 6__________________________________________
-
-#______________________________________debut etape 7________________________________________
+# 7) CONSULTER LE DÉTAIL ET TÉLÉCHARGER UNE RESSOURCE
+# Cette requête récupère aussi les noms de matière, catégorie et auteur.
 def get_ressource_detail(id):
     conn = get_db()
     try:
@@ -465,14 +641,15 @@ def get_ressource_detail(id):
     finally:
         conn.close()
 
-
+# Une ressource publiée est visible. Une ressource masquée est visible
+# uniquement par son auteur ou par l’administrateur.
 def peut_voir(ressource):
     """Une ressource masquée n'est visible que par son auteur et l'admin."""
     if ressource["statut"] == "publie":
         return True
     return current_user.role == "admin" or ressource["id_auteur"] == current_user.id
 
-
+# Page de détail d’une ressource. L’identifiant est dans l’adresse URL.
 @app.route("/ressource/<int:id>")
 @login_required
 def detail(id):
@@ -491,7 +668,7 @@ def detail(id):
 
     return render_template("detail.html", r=ressource)
 
-
+# Télécharger le fichier associé à la ressource après vérification des droits.
 @app.route("/telecharger/<int:id>")
 @login_required
 def telecharger(id):
@@ -520,12 +697,87 @@ def telecharger(id):
         as_attachment=True, download_name=f"{nom}.{ressource['format']}",
     )
 
-
+# Afficher une réponse 404 lorsque la page ou la ressource n’existe pas.
 @app.errorhandler(404)
 def introuvable(e):
     return "Page ou ressource introuvable (404).", 404
-#_______________________fin etape 7___________________________________
+
+# ================================================================
+# 8) FAVORIS, SIGNALEMENTS ET ADMINISTRATION DES COMPTES
+# ---------- Favoris ----------
+# Ajoute la ressource aux favoris de l'utilisateur, ou l'en retire si elle y est déjà.
+@app.route("/favori/<int:id>", methods=["POST"])
+@login_required
+def toggle_favori(id):
+    deja = run_read("SELECT 1 AS x FROM favori WHERE id_utilisateur = %s AND id_ressource = %s",
+                    (current_user.id, id), one=True)
+    if deja:
+        run_write("DELETE FROM favori WHERE id_utilisateur = %s AND id_ressource = %s",
+                  (current_user.id, id))
+    else:
+        run_write("INSERT INTO favori (id_utilisateur, id_ressource) VALUES (%s, %s)",
+                  (current_user.id, id))
+    return redirect(request.referrer or url_for("espace"))
+
+# ---------- Signalements ----------
+# Enregistre le signalement d'une ressource avec son motif.
+@app.route("/signaler/<int:id>", methods=["POST"])
+@login_required
+def signaler(id):
+    ressource = get_ressource(id)
+    if not ressource:
+        abort(404)
+    motif = request.form.get("motif", "").strip()
+    details = request.form.get("details", "").strip()
+    if not motif:
+        flash("Choisissez un motif.", "warning")
+    else:
+        run_write("INSERT INTO signalement (id_ressource, id_utilisateur, motif, details) "
+                  "VALUES (%s, %s, %s, %s)", (id, current_user.id, motif, details))
+        flash("Signalement envoyé, merci.", "success")
+    return redirect(request.referrer or url_for("espace"))
+
+# L'admin supprime la ressource signalée, ou ignore le signalement.
+@app.route("/admin/signalement/<int:id>/traiter", methods=["POST"])
+@role_required("admin")
+def traiter_signalement(id):
+    s = run_read("SELECT id_ressource FROM signalement WHERE id_signalement = %s", (id,), one=True)
+    if not s:
+        abort(404)
+    if request.form.get("action") == "supprimer":
+        ressource = get_ressource(s["id_ressource"])
+        if ressource:
+            run_write("DELETE FROM ressource WHERE id_ressource = %s", (ressource["id_ressource"],))
+            delete_file(ressource["nom_fichier"])
+        flash("Ressource supprimée.", "success")
+    else:
+        run_write("UPDATE signalement SET traite = 1 WHERE id_signalement = %s", (id,))
+        flash("Signalement ignoré.", "info")
+    return redirect(url_for("espace_admin"))
+
+# ---------- Comptes et rôles ----------
+# L'admin change le rôle d'un autre utilisateur.
+@app.route("/admin/role/<int:id>", methods=["POST"])
+@role_required("admin")
+def changer_role(id):
+    role = request.form.get("role")
+    if role in ("etudiant", "professeur", "admin") and id != current_user.id:
+        run_write("UPDATE utilisateur SET role = %s WHERE id_utilisateur = %s", (role, id))
+        flash("Rôle modifié.", "success")
+    return redirect(url_for("espace_admin"))
+
+# L'admin bloque ou réactive le compte d'un autre utilisateur.
+@app.route("/admin/compte/<int:id>/basculer", methods=["POST"])
+@role_required("admin")
+def basculer_compte(id):
+    if id != current_user.id:
+        run_write("UPDATE utilisateur SET statut = IF(statut = 'actif', 'bloque', 'actif') "
+                  "WHERE id_utilisateur = %s", (id,))
+        flash("Statut du compte modifié.", "success")
+    return redirect(url_for("espace_admin"))
 
 
+# Point de démarrage : ce bloc s’exécute quand on lance `python app.py`.
+# debug=True active le mode développement (à désactiver en production).
 if __name__ == "__main__":
     app.run(debug=True)

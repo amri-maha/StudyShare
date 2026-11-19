@@ -51,5 +51,19 @@ CREATE TABLE favori (
   FOREIGN KEY (id_ressource) REFERENCES ressource(id_ressource) ON DELETE CASCADE
 );
 
+-- Ajout : signalements de ressources par les utilisateurs
+DROP TABLE IF EXISTS signalement;
+CREATE TABLE signalement (
+  id_signalement INT AUTO_INCREMENT PRIMARY KEY,
+  id_ressource INT NOT NULL,
+  id_utilisateur INT NOT NULL,
+  motif VARCHAR(100) NOT NULL,
+  details TEXT,
+  traite TINYINT(1) DEFAULT 0,
+  date_signalement DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_ressource) REFERENCES ressource(id_ressource) ON DELETE CASCADE,
+  FOREIGN KEY (id_utilisateur) REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE
+);
+
 INSERT INTO categorie (nom) VALUES ('Cours'),('TD'),('Examen'),('Résumé'),('Corrigé');
 INSERT INTO matiere (nom, niveau) VALUES ('Java','sem1'),('Heuristique','sem1'),('Machine Learning','sem1'),('Programmation web','sem1'),('Deep Learning','sem2');
