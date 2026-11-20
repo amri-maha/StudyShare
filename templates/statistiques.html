@@ -7,26 +7,6 @@
 {% endblock %}
 
 {% block espace %}
-{% macro barres(titre, lignes) %}
-  <div class="card mb-4">
-    <div class="card-body">
-      <h5 class="card-title">{{ titre }}</h5>
-      {% for l in lignes %}
-        <div class="mb-2">
-          <div class="d-flex justify-content-between small">
-            <span>{{ l.libelle }}</span><strong>{{ l.n }}</strong>
-          </div>
-          <div class="progress" style="height:8px">
-            <progress class="progress-bar" value="{{ l.pct }}" max="100" aria-label="{{ titre }}"></progress>
-          </div>
-        </div>
-      {% else %}
-        <p class="text-muted mb-0">Aucune donnée.</p>
-      {% endfor %}
-    </div>
-  </div>
-{% endmacro %}
-
 <h2 class="mb-4">Statistiques</h2>
 
 <div class="row mb-4">
@@ -57,32 +37,119 @@
 </div>
 
 <div class="row">
-  <div class="col-lg-6">{{ barres("Ressources par niveau", par_niveau) }}</div>
-  <div class="col-lg-6">{{ barres("Ressources par diplôme", par_diplome) }}</div>
-  <div class="col-lg-6">{{ barres("Ressources par catégorie", par_categorie) }}</div>
-  <div class="col-lg-6">{{ barres("Matières les plus utilisées", par_matiere) }}</div>
-  <div class="col-lg-6">{{ barres("Utilisateurs par rôle", par_role) }}</div>
+  <div class="col-lg-6">
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Ressources par niveau</h5>
+      <div class="zone-graph"><canvas id="g-niveau"></canvas></div>
+    </div></div>
+  </div>
 
   <div class="col-lg-6">
-    <div class="card mb-4">
-      <div class="card-body">
-        <h5 class="card-title">Ressources les plus téléchargées</h5>
-        <table class="table table-sm mb-0">
-          <thead><tr><th>Titre</th><th>Téléch.</th><th>Vues</th></tr></thead>
-          <tbody>
-          {% for r in top_ressources %}
-            <tr>
-              <td><a href="{{ url_for('detail', id=r.id) }}">{{ r.titre }}</a></td>
-              <td>{{ r.nb_telechargements }}</td>
-              <td>{{ r.nb_vues }}</td>
-            </tr>
-          {% else %}
-            <tr><td colspan="3" class="text-muted">Aucune ressource.</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Ressources par diplôme</h5>
+      <div class="zone-graph"><canvas id="g-diplome"></canvas></div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Ressources par catégorie</h5>
+      <div class="zone-graph"><canvas id="g-categorie"></canvas></div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Matières les plus utilisées</h5>
+      <div class="zone-graph"><canvas id="g-matiere"></canvas></div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Utilisateurs par rôle</h5>
+      <div class="zone-graph"><canvas id="g-role"></canvas></div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4"><div class="card-body">
+      <h5 class="card-title">Ressources les plus téléchargées</h5>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Titre</th><th>Téléch.</th><th>Vues</th></tr></thead>
+        <tbody>
+        {% for r in top_ressources %}
+          <tr>
+            <td><a href="{{ url_for('detail', id=r.id) }}">{{ r.titre }}</a></td>
+            <td>{{ r.nb_telechargements }}</td>
+            <td>{{ r.nb_vues }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" class="text-muted">Aucune ressource.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></div>
   </div>
 </div>
+
+<style>
+  .zone-graph { position: relative; height: 260px; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const donnees = {
+  niveau:    {{ par_niveau|tojson }},
+  diplome:   {{ par_diplome|tojson }},
+  categorie: {{ par_categorie|tojson }},
+  matiere:   {{ par_matiere|tojson }},
+  role:      {{ par_role|tojson }}
+};
+
+const PALETTE = ["#7c3aed", "#a78bfa", "#4c1d95", "#c026d3",
+                 "#6366f1", "#f59e0b", "#10b981", "#ef4444"];
+
+function creer(id, type, lignes, horizontal) {
+  const canvas = document.getElementById(id);
+
+  if (!lignes.length) {
+    canvas.parentElement.innerHTML = '<p class="text-muted mb-0">Aucune donnée.</p>';
+    return;
+  }
+
+  const circulaire = (type === "doughnut");
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: circulaire, position: "bottom" } }
+  };
+
+  if (!circulaire) {
+    const axe = { beginAtZero: true, ticks: { precision: 0 } };
+    options.scales = horizontal ? { x: axe } : { y: axe };
+    if (horizontal) options.indexAxis = "y";
+  }
+
+  new Chart(canvas, {
+    type: type,
+    data: {
+      labels: lignes.map(l => l.libelle),
+      datasets: [{
+        label: "Nombre",
+        data: lignes.map(l => l.n),
+        backgroundColor: circulaire ? PALETTE.slice(0, lignes.length) : PALETTE[0],
+        borderWidth: 0
+      }]
+    },
+    options: options
+  });
+}
+
+creer("g-niveau",    "bar",      donnees.niveau,    false);
+creer("g-diplome",   "doughnut", donnees.diplome,   false);
+creer("g-categorie", "doughnut", donnees.categorie, false);
+creer("g-matiere",   "bar",      donnees.matiere,   true);
+creer("g-role",      "doughnut", donnees.role,      false);
+</script>
 {% endblock %}

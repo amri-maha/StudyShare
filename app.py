@@ -144,30 +144,56 @@ def espace_etudiant():
 @app.route("/espace-professeur")
 @role_required("professeur")
 def espace_professeur():
-    publications = run_read(
-        "SELECT r.id_ressource AS id, r.titre, r.nb_telechargements, r.date_publication, "
-        "c.nom AS categorie, m.nom AS matiere, r.niveau, r.diplome "
-        "FROM ressource r "
-        "JOIN matiere m ON r.id_matiere = m.id_matiere "
-        "JOIN categorie c ON r.id_categorie = c.id_categorie "
-        "WHERE r.id_auteur = %s ORDER BY r.date_publication DESC", (current_user.id,))
+    sql = ("SELECT r.id_ressource AS id, r.titre, r.id_auteur, r.nb_telechargements, "
+           "r.date_publication, c.nom AS categorie, m.nom AS matiere, r.niveau, r.diplome, "
+           "CONCAT(u.prenom, ' ', u.nom) AS auteur "
+           "FROM ressource r "
+           "JOIN utilisateur u ON r.id_auteur = u.id_utilisateur "
+           "JOIN matiere m ON r.id_matiere = m.id_matiere "
+           "JOIN categorie c ON r.id_categorie = c.id_categorie "
+           "WHERE r.statut = 'publie'")
+    params = []
+
+    q = request.args.get("q", "").strip()
+    if q:
+        sql += " AND (r.titre LIKE %s OR r.description LIKE %s)"
+        params += [f"%{q}%", f"%{q}%"]
+    if request.args.get("matiere"):
+        sql += " AND r.id_matiere = %s"
+        params.append(request.args["matiere"])
+    if request.args.get("niveau"):
+        sql += " AND r.niveau = %s"
+        params.append(request.args["niveau"])
+    if request.args.get("diplome"):
+        sql += " AND r.diplome = %s"
+        params.append(request.args["diplome"])
+    if request.args.get("categorie"):
+        sql += " AND r.id_categorie = %s"
+        params.append(request.args["categorie"])
+    sql += " ORDER BY r.date_publication DESC"
+
+    ressources = run_read(sql, params)
+
+    # Statistiques personnelles du professeur (ses propres publications)
+    mes = run_read(
+        "SELECT COUNT(*) AS publications, "
+        "COALESCE(SUM(nb_telechargements), 0) AS telechargements "
+        "FROM ressource WHERE id_auteur = %s", (current_user.id,), one=True)
     nb_signalements = run_read(
         "SELECT COUNT(*) AS n FROM signalement s "
         "JOIN ressource r ON r.id_ressource = s.id_ressource "
         "WHERE r.id_auteur = %s AND s.traite = 0", (current_user.id,), one=True)["n"]
-    stats = {"publications": len(publications),
-             "telechargements": sum(p["nb_telechargements"] for p in publications),
+    stats = {"publications": mes["publications"],
+             "telechargements": mes["telechargements"],
              "signalements": nb_signalements}
+
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
-    matieres = run_read(
-        "SELECT m.id_matiere AS id, "
-        "CONCAT(m.nom, IFNULL(CONCAT(' (', GROUP_CONCAT(mn.niveau ORDER BY mn.niveau SEPARATOR ', '), ')'), '')) AS nom "
-        "FROM matiere m "
-        "LEFT JOIN matiere_niveau mn ON m.id_matiere = mn.id_matiere "
-        "GROUP BY m.id_matiere, m.nom "
-        "ORDER BY m.nom")
-    return render_template("professeur.html", publications=publications, stats=stats,
-                           categories=categories, matieres=matieres)
+    niveaux = ["1ère année", "2ème année", "3ème année"]
+    diplomes = ["GT", "IDSD", "GII", "GEC"]
+    return render_template("professeur.html", ressources=ressources, stats=stats,
+                           matieres=matieres, categories=categories,
+                           niveaux=niveaux, diplomes=diplomes)
 
 # Page de statistiques de l'administrateur.
 @app.route("/admin/statistiques")
@@ -634,7 +660,7 @@ def categorie_supprimer(id):
     return redirect(url_for("referentiels"))
 
 
-ALLOWED_EXTENSIONS = {"pdf", "docx", "pptx", "doc", "ppt", "xlsx", "txt"}
+ALLOWED_EXTENSIONS = {"pdf", "docx", "pptx", "doc", "ppt", "xlsx", "txt","ipynb"}
 
 # Vérifier l’extension du nom de fichier (PDF, DOCX, PPTX, etc.)
 def allowed_file(filename):
@@ -947,7 +973,10 @@ def supprimer(id):
         conn.close()
     delete_file(ressource["nom_fichier"])
     flash("Ressource supprimée.", "success")
-    return redirect(url_for("mes_publications"))
+    retour = request.referrer
+    if not retour or "/ressource/" in retour:
+        retour = url_for("mes_publications")
+    return redirect(retour)
 
 # Afficher uniquement les ressources publiées par l’utilisateur connecté
 # (r.* contient déjà niveau et diplome)

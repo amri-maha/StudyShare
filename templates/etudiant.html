@@ -2,19 +2,6 @@
 {% from "_macros.html" import carte %}
 {% block title %}Espace étudiant, StudyShare{% endblock %}
 
-{% block sidebar %}
-  <div class="side-titre">Navigation</div>
-  <a class="side-lien {{ 'actif' if not request.args.get('favoris') }}" href="{{ url_for('espace_etudiant') }}">Ressources</a>
-  <a class="side-lien {{ 'actif' if request.args.get('favoris') }}" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
-  <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
-  <a class="side-lien" href="{{ url_for('ajouter') }}">Publier une ressource</a>
-  {% if favoris_recents %}
-  <div class="side-fav">
-    <div class="side-titre" style="margin-left:0">Favoris récents</div>
-    {% for f in favoris_recents %}<a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>{% endfor %}
-  </div>
-  {% endif %}
-{% endblock %}
 
 {% block espace %}
 <div class="entete">

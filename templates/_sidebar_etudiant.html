@@ -1,0 +1,12 @@
+{% set ep = request.endpoint %}
+<div class="side-titre">Navigation</div>
+<a class="side-lien {{ 'actif' if ep == 'espace_etudiant' and not request.args.get('favoris') }}" href="{{ url_for('espace_etudiant') }}">Ressources</a>
+<a class="side-lien {{ 'actif' if ep == 'espace_etudiant' and request.args.get('favoris') }}" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris{% if nb_favoris is defined %} <span class="compteur">{{ nb_favoris }}</span>{% endif %}</a>
+<a class="side-lien {{ 'actif' if ep in ('mes_publications', 'modifier') }}" href="{{ url_for('mes_publications') }}">Mes publications</a>
+<a class="side-lien {{ 'actif' if ep == 'ajouter' }}" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+{% if favoris_recents %}
+<div class="side-fav">
+  <div class="side-titre" style="margin-left:0">Favoris récents</div>
+  {% for f in favoris_recents %}<a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>{% endfor %}
+</div>
+{% endif %}

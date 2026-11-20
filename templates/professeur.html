@@ -1,46 +1,89 @@
 {% extends "espace.html" %}
 {% block title %}Espace professeur, StudyShare{% endblock %}
 
-{% block sidebar %}
-  <div class="side-titre">Espace professeur</div>
-  <a class="side-lien actif" href="{{ url_for('espace_professeur') }}">Mes publications</a>
-  <a class="side-lien" href="#publier">Nouvelle publication</a>
-{% endblock %}
-
 {% block espace %}
 <div class="entete">
   <div>
-    <h2>Mes publications</h2>
-    <p>Publiez vos supports et gérez ceux que vous avez déjà déposés.</p>
+    <h2>Tableau de bord</h2>
+    <p>Consultez toutes les ressources publiées et publiez vos supports.</p>
   </div>
-  <a class="btn btn-primary" href="#publier">Nouvelle publication</a>
+  <a class="btn btn-primary" href="{{ url_for('ajouter') }}">Nouvelle publication</a>
 </div>
 
 <div class="grille-st3">
-  <div class="boite stat"><div class="n">{{ stats.publications }}</div><div class="l">Ressources publiées</div></div>
-  <div class="boite stat"><div class="n">{{ stats.telechargements }}</div><div class="l">Téléchargements au total</div></div>
-  <div class="boite stat"><div class="n {{ 'alerte' if stats.signalements }}">{{ stats.signalements }}</div><div class="l">Signalements sur vos ressources</div></div>
+  <div class="boite stat"><div class="n">{{ stats.publications }}</div><div class="l">Mes ressources publiées</div></div>
+  <div class="boite stat"><div class="n">{{ stats.telechargements }}</div><div class="l">Téléchargements de mes ressources</div></div>
+  <div class="boite stat"><div class="n {{ 'alerte' if stats.signalements }}">{{ stats.signalements }}</div><div class="l">Signalements sur mes ressources</div></div>
 </div>
 
+<form method="GET" class="row g-2 mb-4">
+  <div class="col-md-4">
+    <input name="q" class="form-control" placeholder="Titre ou mot-clé"
+           value="{{ request.args.get('q', '') }}">
+  </div>
+  <div class="col-md-2">
+    <select name="matiere" class="form-select">
+      <option value="">Matière : toutes</option>
+      {% for m in matieres %}
+        <option value="{{ m.id }}" {% if request.args.get('matiere') == m.id|string %}selected{% endif %}>{{ m.nom }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="niveau" class="form-select">
+      <option value="">Niveau : tous</option>
+      {% for n in niveaux %}
+        <option value="{{ n }}" {% if request.args.get('niveau') == n %}selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="diplome" class="form-select">
+      <option value="">Diplôme : tous</option>
+      {% for d in diplomes %}
+        <option value="{{ d }}" {% if request.args.get('diplome') == d %}selected{% endif %}>{{ d }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="categorie" class="form-select">
+      <option value="">Type : tous</option>
+      {% for c in categories %}
+        <option value="{{ c.id }}" {% if request.args.get('categorie') == c.id|string %}selected{% endif %}>{{ c.nom }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-12">
+    <button class="btn btn-primary">Rechercher</button>
+    <a href="{{ url_for('espace_professeur') }}" class="btn btn-outline-secondary">Réinitialiser</a>
+  </div>
+</form>
+
+<p class="text-muted">{{ ressources|length }} ressource(s)</p>
+
 <div class="boite mb-4">
-  {% if publications %}
+  {% if ressources %}
   <div class="table-responsive">
     <table class="tableau">
-      <tr><th>Titre</th><th>Type</th><th>Matière</th><th>Niveau</th><th>Date</th><th>Téléch.</th><th>Actions</th></tr>
-      {% for p in publications %}
+      <tr><th>Titre</th><th>Type</th><th>Matière</th><th>Niveau</th><th>Diplôme</th><th>Auteur</th><th>Date</th><th>Actions</th></tr>
+      {% for r in ressources %}
       <tr>
-        <td><b><a href="{{ url_for('detail', id=p.id) }}" class="text-decoration-none" style="color:inherit">{{ p.titre }}</a></b></td>
-        <td>{{ p.categorie }}</td>
-        <td>{{ p.matiere }}</td>
-        <td>{{ p.niveau }}</td>
-        <td>{{ p.date_publication.strftime('%d/%m/%Y') }}</td>
-        <td>{{ p.nb_telechargements }}</td>
+        <td><b><a href="{{ url_for('detail', id=r.id) }}" class="text-decoration-none" style="color:inherit">{{ r.titre }}</a></b></td>
+        <td>{{ r.categorie }}</td>
+        <td>{{ r.matiere }}</td>
+        <td>{{ r.niveau }}</td>
+        <td>{{ r.diplome }}</td>
+        <td>{{ r.auteur }}</td>
+        <td>{{ r.date_publication.strftime('%d/%m/%Y') }}</td>
         <td>
           <div class="actions">
-            <a class="btn btn-outline-primary btn-sm" href="{{ url_for('modifier', id=p.id) }}">Modifier</a>
-            <form method="POST" action="{{ url_for('supprimer', id=p.id) }}" onsubmit="return confirm('Supprimer cette publication ?')">
-              <button class="btn btn-danger-contour btn-sm">Supprimer</button>
-            </form>
+            <a class="btn btn-outline-primary btn-sm" href="{{ url_for('detail', id=r.id) }}">Voir</a>
+            {% if r.id_auteur == current_user.id %}
+              <a class="btn btn-outline-primary btn-sm" href="{{ url_for('modifier', id=r.id) }}">Modifier</a>
+              <form method="POST" action="{{ url_for('supprimer', id=r.id) }}" onsubmit="return confirm('Supprimer cette publication ?')">
+                <button class="btn btn-danger-contour btn-sm">Supprimer</button>
+              </form>
+            {% endif %}
           </div>
         </td>
       </tr>
@@ -48,44 +91,7 @@
     </table>
   </div>
   {% else %}
-  <p class="text-secondary mb-0 text-center">Vous n'avez encore rien publié.</p>
+  <p class="text-secondary mb-0 text-center">Aucune ressource trouvée.</p>
   {% endif %}
-</div>
-
-<div class="boite" id="publier">
-  <h3>Publier une ressource</h3>
-  <form method="POST" action="{{ url_for('ajouter') }}" enctype="multipart/form-data">
-    <div class="row g-3">
-      <div class="col-12">
-        <label class="form-label">Titre</label>
-        <input type="text" name="titre" class="form-control" placeholder="Ex. : TD n°3, Normalisation des relations" required>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label">Catégorie</label>
-        <select name="id_categorie" class="form-select" required>
-          {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label">Matière</label>
-        <select name="id_matiere" class="form-select" required>
-          {% for m in matieres %}<option value="{{ m.id }}">{{ m.nom }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-12">
-        <label class="form-label">Fichier</label>
-        <input type="file" name="fichier" class="form-control" accept=".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.txt" required>
-      </div>
-      <div class="col-12">
-        <label class="form-label">Description</label>
-        <textarea name="description" class="form-control" rows="3" placeholder="Quelques lignes pour présenter le contenu du document"></textarea>
-        <div class="form-text">PDF, DOCX, PPTX, XLSX ou TXT, 10 Mo maximum.</div>
-      </div>
-      <div class="col-12 d-flex gap-2">
-        <button class="btn btn-primary">Publier</button>
-        <a class="btn btn-outline-primary" href="{{ url_for('espace_professeur') }}">Annuler</a>
-      </div>
-    </div>
-  </form>
 </div>
 {% endblock %}

@@ -71,6 +71,9 @@ INSERT INTO matiere (nom, niveau) VALUES ('Java','sem1'),('Heuristique','sem1'),
 ALTER TABLE ressource
 ADD COLUMN niveau VARCHAR(20) NOT NULL DEFAULT '1ère année',
 ADD COLUMN diplome VARCHAR(10) NOT NULL DEFAULT 'IDSD';
+
+
+
 -- une table intermédiaire matiere_niveau permettra d'associer plusieurs niveaux à une matière.
 CREATE TABLE matiere_niveau (
     id_matiere INT NOT NULL,
@@ -80,6 +83,20 @@ CREATE TABLE matiere_niveau (
         REFERENCES matiere(id_matiere)
         ON DELETE CASCADE
 );
-UPDATE utilisateur SET role = 'admin' WHERE email = "boukadidamariem63@gmail.com";
+-- Niveau de départ des matières existantes (à ajuster depuis la page admin)
+INSERT INTO matiere_niveau (id_matiere, niveau)
+SELECT id_matiere, '1ère année' FROM matiere;
+-- La colonne niveau de matiere devient inutile : les niveaux sont dans matiere_niveau
+ALTER TABLE matiere DROP COLUMN niveau;
 
+--création de l'utilisateur admin
+UPDATE utilisateur SET role = 'admin' WHERE email = "boukadidamariem63@gmail.com";
 SELECT id_utilisateur, email, role FROM utilisateur;
+-- Nouvelle catégorie TP (sans doublon)
+USE studyshare;
+
+INSERT INTO categorie (nom)
+SELECT 'TP' FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM categorie WHERE nom = 'TP');
+
+SELECT * FROM categorie;

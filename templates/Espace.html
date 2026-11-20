@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="app">
-  <aside class="side">{% block sidebar %}{% endblock %}</aside>
+  <aside class="side">{% include "_sidebar_" ~ current_user.role ~ ".html" %}</aside>
   <div class="main">{% block espace %}{% endblock %}</div>
 </div>
 {% endblock %}
- 

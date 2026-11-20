@@ -9,12 +9,12 @@
     {% include "_sidebar_admin.html" %}
 
   {% elif current_user.role == 'professeur' %}
-    <div class="side-titre">Navigation</div>
+    <div class="side-titre">Espace professeur</div>
     <a class="side-lien" href="{{ url_for('espace_professeur') }}">Tableau de bord</a>
     <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
     <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
-
   {% else %}
+  
     <div class="side-titre">Navigation</div>
     <a class="side-lien" href="{{ url_for('espace_etudiant') }}">Ressources</a>
     <a class="side-lien" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
