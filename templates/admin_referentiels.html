@@ -1,60 +1,105 @@
-{% extends "base.html" %}
+{% extends "espace.html" %}
 {% block title %}Catégories et matières{% endblock %}
-{% block content %}
+{% block sidebar %}
+  {% set actif = 'referentiels' %}
+  {% include "_sidebar_admin.html" %}
+{% endblock %}
+
+{% block espace %}
 <h2>Gestion des catégories et matières</h2>
 
 <div class="row mt-4">
 
-  <!-- MATIÈRES -->
-  <div class="col-lg-7 mb-4">
-    <h4>Matières</h4>
 
-    <form method="POST" action="{{ url_for('matiere_ajouter') }}" class="row g-2 mb-3">
-      <div class="col-5">
-        <input name="nom" class="form-control" placeholder="Nom de la matière" required>
-      </div>
-      <div class="col-3">
-        <input name="niveau" class="form-control" placeholder="Niveau (L1…)" required>
-      </div>
-      <div class="col-4">
-        <button class="btn btn-primary w-100">Ajouter</button>
-      </div>
-    </form>
+<!-- MATIÈRES -->
+<div class="col-lg-7 mb-4">
+  <h4>Matières</h4>
 
-    <div class="table-responsive">
-      <table class="table table-sm align-middle">
-        <thead>
-          <tr><th>Nom</th><th>Niveau</th><th></th></tr>
-        </thead>
-        <tbody>
+  <!-- Ajouter une matière -->
+  <form method="POST" action="{{ url_for('matiere_ajouter') }}" class="mb-4">
+    <div class="mb-2">
+      <input name="nom" class="form-control"
+             placeholder="Nom de la matière" required>
+    </div>
+
+    <label class="form-label">Niveaux concernés :</label>
+    <div class="d-flex flex-wrap gap-3 mb-3">
+      {% for n in ['1ère année', '2ème année', '3ème année'] %}
+        <label>
+          <input type="checkbox" name="niveaux" value="{{ n }}">
+          {{ n }}
+        </label>
+      {% endfor %}
+    </div>
+
+    <button class="btn btn-primary">Ajouter la matière</button>
+  </form>
+
+  <!-- Liste des matières -->
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Niveaux</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      <tbody>
         {% for m in matieres %}
           <tr>
             <td>
-              <input form="mod-m{{ m.id_matiere }}" name="nom" value="{{ m.nom }}"
-                     class="form-control form-control-sm" required>
+              <input form="mod-m{{ m.id_matiere }}"
+                     name="nom"
+                     value="{{ m.nom }}"
+                     class="form-control form-control-sm"
+                     required>
             </td>
+
             <td>
-              <input form="mod-m{{ m.id_matiere }}" name="niveau" value="{{ m.niveau }}"
-                     class="form-control form-control-sm" required>
+              <div class="d-flex flex-column gap-1">
+                {% for n in ['1ère année', '2ème année', '3ème année'] %}
+                  <label>
+                    <input type="checkbox"
+                           form="mod-m{{ m.id_matiere }}"
+                           name="niveaux"
+                           value="{{ n }}"
+                           {% if n in m.niveaux %}checked{% endif %}>
+                    {{ n }}
+                  </label>
+                {% endfor %}
+              </div>
             </td>
+
             <td class="text-end text-nowrap">
-              <form id="mod-m{{ m.id_matiere }}" method="POST"
-                    action="{{ url_for('matiere_modifier', id=m.id_matiere) }}" class="d-inline">
-                <button class="btn btn-sm btn-outline-primary">Modifier</button>
+              <form id="mod-m{{ m.id_matiere }}"
+                    method="POST"
+                    action="{{ url_for('matiere_modifier', id=m.id_matiere) }}">
+                <button class="btn btn-sm btn-outline-primary">
+                  Modifier
+                </button>
               </form>
-              <form method="POST" action="{{ url_for('matiere_supprimer', id=m.id_matiere) }}"
-                    class="d-inline" onsubmit="return confirm('Supprimer cette matière ?');">
-                <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+
+              <form method="POST"
+                    action="{{ url_for('matiere_supprimer', id=m.id_matiere) }}"
+                    class="d-inline"
+                    onsubmit="return confirm('Supprimer cette matière ?');">
+                <button class="btn btn-sm btn-outline-danger">
+                  Supprimer
+                </button>
               </form>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="3" class="text-muted">Aucune matière.</td></tr>
+          <tr>
+            <td colspan="3" class="text-muted">Aucune matière.</td>
+          </tr>
         {% endfor %}
-        </tbody>
-      </table>
-    </div>
+      </tbody>
+    </table>
   </div>
+</div>
 
   <!-- CATÉGORIES -->
   <div class="col-lg-5 mb-4">

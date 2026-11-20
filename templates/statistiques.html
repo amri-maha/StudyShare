@@ -1,0 +1,88 @@
+{% extends "espace.html" %}
+{% block title %}Statistiques{% endblock %}
+
+{% block sidebar %}
+  {% set actif = 'stats' %}
+  {% include "_sidebar_admin.html" %}
+{% endblock %}
+
+{% block espace %}
+{% macro barres(titre, lignes) %}
+  <div class="card mb-4">
+    <div class="card-body">
+      <h5 class="card-title">{{ titre }}</h5>
+      {% for l in lignes %}
+        <div class="mb-2">
+          <div class="d-flex justify-content-between small">
+            <span>{{ l.libelle }}</span><strong>{{ l.n }}</strong>
+          </div>
+          <div class="progress" style="height:8px">
+            <progress class="progress-bar" value="{{ l.pct }}" max="100" aria-label="{{ titre }}"></progress>
+          </div>
+        </div>
+      {% else %}
+        <p class="text-muted mb-0">Aucune donnée.</p>
+      {% endfor %}
+    </div>
+  </div>
+{% endmacro %}
+
+<h2 class="mb-4">Statistiques</h2>
+
+<div class="row mb-4">
+  <div class="col-6 col-md-3 mb-3">
+    <div class="card text-center"><div class="card-body">
+      <div class="fs-3 fw-bold">{{ totaux.utilisateurs }}</div>
+      <div class="text-muted small">Utilisateurs</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-3 mb-3">
+    <div class="card text-center"><div class="card-body">
+      <div class="fs-3 fw-bold">{{ totaux.ressources }}</div>
+      <div class="text-muted small">Ressources publiées</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-3 mb-3">
+    <div class="card text-center"><div class="card-body">
+      <div class="fs-3 fw-bold">{{ totaux.telechargements }}</div>
+      <div class="text-muted small">Téléchargements</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-3 mb-3">
+    <div class="card text-center"><div class="card-body">
+      <div class="fs-3 fw-bold">{{ totaux.signalements }}</div>
+      <div class="text-muted small">Signalements en attente</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-lg-6">{{ barres("Ressources par niveau", par_niveau) }}</div>
+  <div class="col-lg-6">{{ barres("Ressources par diplôme", par_diplome) }}</div>
+  <div class="col-lg-6">{{ barres("Ressources par catégorie", par_categorie) }}</div>
+  <div class="col-lg-6">{{ barres("Matières les plus utilisées", par_matiere) }}</div>
+  <div class="col-lg-6">{{ barres("Utilisateurs par rôle", par_role) }}</div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4">
+      <div class="card-body">
+        <h5 class="card-title">Ressources les plus téléchargées</h5>
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Titre</th><th>Téléch.</th><th>Vues</th></tr></thead>
+          <tbody>
+          {% for r in top_ressources %}
+            <tr>
+              <td><a href="{{ url_for('detail', id=r.id) }}">{{ r.titre }}</a></td>
+              <td>{{ r.nb_telechargements }}</td>
+              <td>{{ r.nb_vues }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="text-muted">Aucune ressource.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

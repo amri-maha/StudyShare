@@ -1,71 +1,168 @@
+
 {% extends "espace.html" %}
+
 {% block title %}{{ 'Modifier' if edition else 'Ajouter' }} une ressource{% endblock %}
+
 {% block sidebar %}
-  <div class="side-titre">Navigation</div>
-  <a class="side-lien" href="{{ url_for('espace_etudiant') }}">Ressources</a>
-  <a class="side-lien" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
-  <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
-  <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
-  {% if favoris_recents %}
-    <div class="side-fav">
-      <div class="side-titre" style="margin-left:0">Favoris récents</div>
-      {% for f in favoris_recents %}
-        <a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>
-      {% endfor %}
-    </div>
+  {% if current_user.role == 'admin' %}
+    {% set actif = 'publier' %}
+    {% include "_sidebar_admin.html" %}
+
+  {% elif current_user.role == 'professeur' %}
+    <div class="side-titre">Navigation</div>
+    <a class="side-lien" href="{{ url_for('espace_professeur') }}">Tableau de bord</a>
+    <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
+    <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+
+  {% else %}
+    <div class="side-titre">Navigation</div>
+    <a class="side-lien" href="{{ url_for('espace_etudiant') }}">Ressources</a>
+    <a class="side-lien" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
+    <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
+    <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+
+    {% if favoris_recents %}
+      <div class="side-fav">
+        <div class="side-titre" style="margin-left:0">Favoris récents</div>
+        {% for f in favoris_recents %}
+          <a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>
+        {% endfor %}
+      </div>
+    {% endif %}
   {% endif %}
 {% endblock %}
+
 {% block espace %}
 <div class="row justify-content-center">
   <div class="col-md-7">
     <h2>{{ 'Modifier la ressource' if edition else 'Ajouter une ressource' }}</h2>
+
     <form method="POST" enctype="multipart/form-data">
+
       <div class="mb-3">
         <label class="form-label">Titre</label>
         <input type="text" name="titre" class="form-control" maxlength="150" required
                value="{{ ressource.titre if ressource else '' }}">
       </div>
+
       <div class="mb-3">
         <label class="form-label">Description</label>
         <textarea name="description" class="form-control" rows="3">{{ ressource.description if ressource and ressource.description else '' }}</textarea>
       </div>
+
       <div class="row">
         <div class="col-md-6 mb-3">
-          <label class="form-label">Matière</label>
-          <select name="id_matiere" class="form-select" required>
-            <option value="">-- Choisir --</option>
-            {% for m in matieres %}
-            <option value="{{ m.id_matiere }}"
-              {% if ressource and ressource.id_matiere|string == m.id_matiere|string %}selected{% endif %}>
-              {{ m.nom }} ({{ m.niveau }})
-            </option>
+          <label class="form-label">Niveau</label>
+          <select name="niveau" class="form-select" required>
+            <option value="">-- Choisir le niveau --</option>
+            {% for n in ['1ère année', '2ème année', '3ème année'] %}
+              <option value="{{ n }}"
+                {% if ressource and ressource.niveau == n %}selected{% endif %}>
+                {{ n }}
+              </option>
             {% endfor %}
           </select>
         </div>
+
+        <div class="col-md-6 mb-3">
+          <label class="form-label">Diplôme</label>
+          <select name="diplome" class="form-select" required>
+            <option value="">-- Choisir le diplôme --</option>
+            {% for d in ['GT', 'IDSD', 'GII', 'GEC'] %}
+              <option value="{{ d }}"
+                {% if ressource and ressource.diplome == d %}selected{% endif %}>
+                Cycle ingénieur - {{ d }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label">Matière</label>
+          <select name="id_matiere" id="matiere" class="form-select" required>
+            <option value="">-- Choisir une matière --</option>
+
+            {% for m in matieres %}
+              <option value="{{ m.id_matiere }}"
+                {% if ressource and ressource.id_matiere|string == m.id_matiere|string %}selected{% endif %}>
+                {{ m.nom }}
+              </option>
+            {% endfor %}
+
+            <option value="__ajouter__">+ Ajouter une matière</option>
+          </select>
+
+          <input type="hidden" name="nouvelle_matiere" id="nouvelle_matiere">
+          <small class="form-text text-muted">
+            Si la matière n'existe pas, sélectionne « Ajouter une matière ».
+          </small>
+        </div>
+
         <div class="col-md-6 mb-3">
           <label class="form-label">Catégorie</label>
           <select name="id_categorie" class="form-select" required>
             <option value="">-- Choisir --</option>
             {% for c in categories %}
-            <option value="{{ c.id_categorie }}"
-              {% if ressource and ressource.id_categorie|string == c.id_categorie|string %}selected{% endif %}>
-              {{ c.nom }}
-            </option>
+              <option value="{{ c.id_categorie }}"
+                {% if ressource and ressource.id_categorie|string == c.id_categorie|string %}selected{% endif %}>
+                {{ c.nom }}
+              </option>
             {% endfor %}
           </select>
         </div>
       </div>
+
       <div class="mb-3">
         <label class="form-label">Fichier (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT – 10 Mo max)</label>
         <input type="file" name="fichier" class="form-control"
-               accept=".pdf,.docx,.pptx,.doc,.ppt,.xlsx,.txt" {{ '' if edition else 'required' }}>
+               accept=".pdf,.docx,.pptx,.doc,.ppt,.xlsx,.txt"
+               {{ '' if edition else 'required' }}>
         {% if edition %}
-        <div class="form-text">Laisse vide pour garder le fichier actuel.</div>
+          <div class="form-text">Laisse vide pour garder le fichier actuel.</div>
         {% endif %}
       </div>
-      <button class="btn btn-primary">{{ 'Enregistrer' if edition else 'Publier' }}</button>
+
+      <button class="btn btn-primary">
+        {{ 'Enregistrer' if edition else 'Publier' }}
+      </button>
       <a href="{{ url_for('mes_publications') }}" class="btn btn-outline-secondary">Annuler</a>
+
     </form>
   </div>
 </div>
+
+<script>
+const selectMatiere = document.getElementById("matiere");
+const champNouvelle = document.getElementById("nouvelle_matiere");
+
+selectMatiere.addEventListener("change", function () {
+  const optionAjouter = this.querySelector('option[value="__ajouter__"]');
+  const ancienne = this.querySelector('option[data-nouvelle="1"]');
+
+  if (this.value === "__ajouter__") {
+    const nom = prompt("Saisir le nom de la nouvelle matière :");
+
+    if (ancienne) ancienne.remove();
+
+    if (nom && nom.trim() !== "") {
+      const opt = document.createElement("option");
+      opt.value = "__nouvelle__";
+      opt.textContent = nom.trim() + " (nouvelle)";
+      opt.dataset.nouvelle = "1";
+      this.insertBefore(opt, optionAjouter);
+      opt.selected = true;
+      champNouvelle.value = nom.trim();
+    } else {
+      this.value = "";
+      champNouvelle.value = "";
+    }
+  } else if (this.value !== "__nouvelle__") {
+    // Une matière existante a été choisie : on annule la nouvelle matière
+    champNouvelle.value = "";
+    if (ancienne) ancienne.remove();
+  }
+});
+</script>
 {% endblock %}

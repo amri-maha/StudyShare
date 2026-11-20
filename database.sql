@@ -67,3 +67,19 @@ CREATE TABLE signalement (
 
 INSERT INTO categorie (nom) VALUES ('Cours'),('TD'),('Examen'),('Résumé'),('Corrigé');
 INSERT INTO matiere (nom, niveau) VALUES ('Java','sem1'),('Heuristique','sem1'),('Machine Learning','sem1'),('Programmation web','sem1'),('Deep Learning','sem2');
+-- Ajouter le niveau et le diplôme aux ressources
+ALTER TABLE ressource
+ADD COLUMN niveau VARCHAR(20) NOT NULL DEFAULT '1ère année',
+ADD COLUMN diplome VARCHAR(10) NOT NULL DEFAULT 'IDSD';
+-- une table intermédiaire matiere_niveau permettra d'associer plusieurs niveaux à une matière.
+CREATE TABLE matiere_niveau (
+    id_matiere INT NOT NULL,
+    niveau VARCHAR(20) NOT NULL,
+    PRIMARY KEY (id_matiere, niveau),
+    FOREIGN KEY (id_matiere)
+        REFERENCES matiere(id_matiere)
+        ON DELETE CASCADE
+);
+UPDATE utilisateur SET role = 'admin' WHERE email = "boukadidamariem63@gmail.com";
+
+SELECT id_utilisateur, email, role FROM utilisateur;

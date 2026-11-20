@@ -2,12 +2,8 @@
 {% block title %}Administration, StudyShare{% endblock %}
 
 {% block sidebar %}
-  <div class="side-titre">Administration</div>
-  <a class="side-lien actif" href="{{ url_for('espace_admin') }}">Tableau de bord</a>
-  <a class="side-lien" href="#utilisateurs">Utilisateurs et rôles</a>
-  <a class="side-lien" href="{{ url_for('referentiels') }}">Catégories et matières</a>
-  <a class="side-lien" href="#signalements">Signalements
-    {% if stats.signalements %}<span class="compteur">{{ stats.signalements }}</span>{% endif %}</a>
+  {% set actif = 'dashboard' %}
+  {% include "_sidebar_admin.html" %}
 {% endblock %}
 
 {% block espace %}

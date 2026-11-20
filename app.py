@@ -96,7 +96,7 @@ def index():
 def espace_etudiant():
     uid = current_user.id
     sql = ("SELECT r.id_ressource AS id, r.titre, c.nom AS categorie, m.nom AS matiere, "
-           "m.niveau, CONCAT(u.prenom, ' ', u.nom) AS auteur, r.date_publication, "
+           "r.niveau, r.diplome, CONCAT(u.prenom, ' ', u.nom) AS auteur, r.date_publication, "
            "EXISTS(SELECT 1 FROM favori f WHERE f.id_ressource = r.id_ressource "
            "AND f.id_utilisateur = %s) AS est_favori "
            "FROM ressource r "
@@ -114,7 +114,7 @@ def espace_etudiant():
         sql += " AND r.id_matiere = %s"
         params.append(request.args["matiere"])
     if request.args.get("niveau"):
-        sql += " AND m.niveau = %s"
+        sql += " AND r.niveau = %s"
         params.append(request.args["niveau"])
     if request.args.get("categorie"):
         sql += " AND r.id_categorie = %s"
@@ -126,9 +126,9 @@ def espace_etudiant():
     sql += " ORDER BY r.date_publication DESC"
 
     ressources = run_read(sql, params)
-    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY niveau, nom")
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
-    niveaux = [n["niveau"] for n in run_read("SELECT DISTINCT niveau FROM matiere ORDER BY niveau")]
+    niveaux = ["1ère année", "2ème année", "3ème année"]
     nb_favoris = run_read("SELECT COUNT(*) AS n FROM favori WHERE id_utilisateur = %s",
                           (uid,), one=True)["n"]
     favoris_recents = run_read(
@@ -146,7 +146,7 @@ def espace_etudiant():
 def espace_professeur():
     publications = run_read(
         "SELECT r.id_ressource AS id, r.titre, r.nb_telechargements, r.date_publication, "
-        "c.nom AS categorie, m.nom AS matiere, m.niveau "
+        "c.nom AS categorie, m.nom AS matiere, r.niveau, r.diplome "
         "FROM ressource r "
         "JOIN matiere m ON r.id_matiere = m.id_matiere "
         "JOIN categorie c ON r.id_categorie = c.id_categorie "
@@ -159,11 +159,104 @@ def espace_professeur():
              "telechargements": sum(p["nb_telechargements"] for p in publications),
              "signalements": nb_signalements}
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
-    matieres = run_read("SELECT id_matiere AS id, CONCAT(nom, ' (', niveau, ')') AS nom "
-                        "FROM matiere ORDER BY niveau, nom")
+    matieres = run_read(
+        "SELECT m.id_matiere AS id, "
+        "CONCAT(m.nom, IFNULL(CONCAT(' (', GROUP_CONCAT(mn.niveau ORDER BY mn.niveau SEPARATOR ', '), ')'), '')) AS nom "
+        "FROM matiere m "
+        "LEFT JOIN matiere_niveau mn ON m.id_matiere = mn.id_matiere "
+        "GROUP BY m.id_matiere, m.nom "
+        "ORDER BY m.nom")
     return render_template("professeur.html", publications=publications, stats=stats,
                            categories=categories, matieres=matieres)
 
+# Page de statistiques de l'administrateur.
+@app.route("/admin/statistiques")
+@role_required("admin")
+def statistiques():
+    def avec_pct(lignes):
+        """Ajoute un pourcentage (par rapport au maximum) pour dessiner les barres."""
+        maxi = max([l["n"] for l in lignes], default=0) or 1
+        for l in lignes:
+            l["pct"] = round(l["n"] * 100 / maxi)
+        return lignes
+
+    totaux = run_read(
+        "SELECT "
+        "(SELECT COUNT(*) FROM utilisateur) AS utilisateurs, "
+        "(SELECT COUNT(*) FROM ressource WHERE statut = 'publie') AS ressources, "
+        "(SELECT COALESCE(SUM(nb_telechargements), 0) FROM ressource) AS telechargements, "
+        "(SELECT COALESCE(SUM(nb_vues), 0) FROM ressource) AS vues, "
+        "(SELECT COUNT(*) FROM signalement WHERE traite = 0) AS signalements",
+        one=True)
+
+    par_role = avec_pct(run_read(
+        "SELECT role AS libelle, COUNT(*) AS n FROM utilisateur GROUP BY role ORDER BY n DESC"))
+    par_niveau = avec_pct(run_read(
+        "SELECT niveau AS libelle, COUNT(*) AS n FROM ressource "
+        "WHERE statut = 'publie' GROUP BY niveau ORDER BY niveau"))
+    par_diplome = avec_pct(run_read(
+        "SELECT diplome AS libelle, COUNT(*) AS n FROM ressource "
+        "WHERE statut = 'publie' GROUP BY diplome ORDER BY diplome"))
+    par_categorie = avec_pct(run_read(
+        "SELECT c.nom AS libelle, COUNT(*) AS n FROM ressource r "
+        "JOIN categorie c ON c.id_categorie = r.id_categorie "
+        "WHERE r.statut = 'publie' GROUP BY c.id_categorie, c.nom ORDER BY n DESC"))
+    par_matiere = avec_pct(run_read(
+        "SELECT m.nom AS libelle, COUNT(*) AS n FROM ressource r "
+        "JOIN matiere m ON m.id_matiere = r.id_matiere "
+        "WHERE r.statut = 'publie' GROUP BY m.id_matiere, m.nom ORDER BY n DESC LIMIT 8"))
+    top_ressources = run_read(
+        "SELECT r.id_ressource AS id, r.titre, r.nb_telechargements, r.nb_vues "
+        "FROM ressource r WHERE r.statut = 'publie' "
+        "ORDER BY r.nb_telechargements DESC, r.nb_vues DESC LIMIT 5")
+
+    return render_template("statistiques.html", totaux=totaux, par_role=par_role,
+                           par_niveau=par_niveau, par_diplome=par_diplome,
+                           par_categorie=par_categorie, par_matiere=par_matiere,
+                           top_ressources=top_ressources)
+
+
+# Espace admin : liste de toutes les ressources (publiées ou masquées) avec filtres.
+@app.route("/admin/ressources")
+@role_required("admin")
+def admin_ressources():
+    sql = ("SELECT r.id_ressource AS id, r.titre, r.statut, r.niveau, r.diplome, "
+           "c.nom AS categorie, m.nom AS matiere, "
+           "CONCAT(u.prenom, ' ', u.nom) AS auteur, "
+           "r.date_publication, r.nb_telechargements "
+           "FROM ressource r "
+           "JOIN utilisateur u ON r.id_auteur = u.id_utilisateur "
+           "JOIN matiere m ON r.id_matiere = m.id_matiere "
+           "JOIN categorie c ON r.id_categorie = c.id_categorie "
+           "WHERE 1 = 1")
+    params = []
+
+    q = request.args.get("q", "").strip()
+    if q:
+        sql += " AND (r.titre LIKE %s OR r.description LIKE %s)"
+        params += [f"%{q}%", f"%{q}%"]
+    if request.args.get("matiere"):
+        sql += " AND r.id_matiere = %s"
+        params.append(request.args["matiere"])
+    if request.args.get("niveau"):
+        sql += " AND r.niveau = %s"
+        params.append(request.args["niveau"])
+    if request.args.get("diplome"):
+        sql += " AND r.diplome = %s"
+        params.append(request.args["diplome"])
+    if request.args.get("categorie"):
+        sql += " AND r.id_categorie = %s"
+        params.append(request.args["categorie"])
+    sql += " ORDER BY r.date_publication DESC"
+
+    ressources = run_read(sql, params)
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
+    categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
+    niveaux = ["1ère année", "2ème année", "3ème année"]
+    diplomes = ["GT", "IDSD", "GII", "GEC"]
+    return render_template("admin_ressources.html", ressources=ressources,
+                           matieres=matieres, categories=categories,
+                           niveaux=niveaux, diplomes=diplomes)
 
 # Espace administrateur : comptes, rôles, signalements et référentiels.
 @app.route("/espace-admin")
@@ -187,7 +280,7 @@ def espace_admin():
         "JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur "
         "WHERE s.traite = 0 ORDER BY s.date_signalement DESC")
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
-    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY niveau, nom")
+    matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
     return render_template("admin.html", stats=stats, utilisateurs=utilisateurs,
                            signalements=signalements, categories=categories, matieres=matieres)
 
@@ -332,13 +425,27 @@ def referentiels():
     conn = get_db()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM matiere ORDER BY niveau, nom")
+            cur.execute("SELECT * FROM matiere ORDER BY nom")
             matieres = cur.fetchall()
+
+            for m in matieres:
+                cur.execute(
+                    "SELECT niveau FROM matiere_niveau WHERE id_matiere = %s",
+                    (m["id_matiere"],)
+                )
+                m["niveaux"] = [row["niveau"] for row in cur.fetchall()]
+
             cur.execute("SELECT * FROM categorie ORDER BY nom")
             categories = cur.fetchall()
+
     finally:
         conn.close()
-    return render_template("admin_referentiels.html", matieres=matieres, categories=categories)
+
+    return render_template(
+        "admin_referentiels.html",
+        matieres=matieres,
+        categories=categories
+    )
 
 # Chaque opération d’ajout/modification/suppression est envoyée en POST.
 # Le rôle admin est obligatoire pour toutes ces routes.
@@ -347,36 +454,147 @@ def referentiels():
 @app.route("/admin/matiere/ajouter", methods=["POST"])
 @role_required("admin")
 def matiere_ajouter():
-    nom = request.form["nom"].strip()
-    niveau = request.form["niveau"].strip()
-    if not nom or not niveau:
-        flash("Nom et niveau obligatoires.", "danger")
-    else:
-        run_write("INSERT INTO matiere (nom, niveau) VALUES (%s, %s)", (nom, niveau))
-        flash("Matière ajoutée.", "success")
+    nom = request.form.get("nom", "").strip()
+    niveaux = request.form.getlist("niveaux")
+
+    niveaux_valides = ["1ère année", "2ème année", "3ème année"]
+
+    if not nom:
+        flash("Le nom de la matière est obligatoire.", "danger")
+        return redirect(url_for("referentiels"))
+
+    if not niveaux:
+        flash("Sélectionnez au moins un niveau.", "danger")
+        return redirect(url_for("referentiels"))
+
+    if any(n not in niveaux_valides for n in niveaux):
+        flash("Un niveau sélectionné est invalide.", "danger")
+        return redirect(url_for("referentiels"))
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id_matiere FROM matiere WHERE LOWER(nom) = LOWER(%s)",
+                (nom,)
+            )
+            if cur.fetchone():
+                flash("Cette matière existe déjà.", "danger")
+                return redirect(url_for("referentiels"))
+
+            cur.execute(
+                "INSERT INTO matiere (nom) VALUES (%s)",
+                (nom,)
+            )
+            id_matiere = cur.lastrowid
+
+            for niveau in niveaux:
+                cur.execute(
+                    "INSERT INTO matiere_niveau (id_matiere, niveau) VALUES (%s, %s)",
+                    (id_matiere, niveau)
+                )
+
+        conn.commit()
+        flash("Matière ajoutée avec succès.", "success")
+
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
     return redirect(url_for("referentiels"))
 
 # `<int:id>` est l’identifiant de la matière à modifier, transmis dans l’URL.
 @app.route("/admin/matiere/<int:id>/modifier", methods=["POST"])
 @role_required("admin")
 def matiere_modifier(id):
-    nom = request.form["nom"].strip()
-    niveau = request.form["niveau"].strip()
-    if not nom or not niveau:
-        flash("Nom et niveau obligatoires.", "danger")
-    else:
-        run_write("UPDATE matiere SET nom=%s, niveau=%s WHERE id_matiere=%s", (nom, niveau, id))
-        flash("Matière modifiée.", "success")
+    nom = request.form.get("nom", "").strip()
+    niveaux = request.form.getlist("niveaux")
+
+    niveaux_valides = ["1ère année", "2ème année", "3ème année"]
+
+    if not nom:
+        flash("Le nom de la matière est obligatoire.", "danger")
+        return redirect(url_for("referentiels"))
+
+    if not niveaux:
+        flash("Sélectionnez au moins un niveau.", "danger")
+        return redirect(url_for("referentiels"))
+
+    if any(n not in niveaux_valides for n in niveaux):
+        flash("Un niveau sélectionné est invalide.", "danger")
+        return redirect(url_for("referentiels"))
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            # Vérifier que la matière existe
+            cur.execute(
+                "SELECT id_matiere FROM matiere WHERE id_matiere = %s",
+                (id,)
+            )
+            if not cur.fetchone():
+                flash("Matière introuvable.", "danger")
+                return redirect(url_for("referentiels"))
+
+            # Modifier le nom
+            cur.execute(
+                "UPDATE matiere SET nom = %s WHERE id_matiere = %s",
+                (nom, id)
+            )
+
+            # Remplacer les anciens niveaux par les nouveaux
+            cur.execute(
+                "DELETE FROM matiere_niveau WHERE id_matiere = %s",
+                (id,)
+            )
+
+            for niveau in niveaux:
+                cur.execute(
+                    """
+                    INSERT INTO matiere_niveau (id_matiere, niveau)
+                    VALUES (%s, %s)
+                    """,
+                    (id, niveau)
+                )
+
+        conn.commit()
+        flash("Matière modifiée avec succès.", "success")
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
+
     return redirect(url_for("referentiels"))
 
-# Supprimer une matière. La base peut refuser si des ressources l’utilisent
+# Supprimer une matière : refusée si des ressources l'utilisent.
+# Les liens avec les niveaux (matiere_niveau) sont supprimés en même temps.
 @app.route("/admin/matiere/<int:id>/supprimer", methods=["POST"])
 @role_required("admin")
 def matiere_supprimer(id):
-    if run_write("DELETE FROM matiere WHERE id_matiere=%s", (id,)):
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM ressource WHERE id_matiere = %s", (id,)
+            )
+            if cur.fetchone()["n"] > 0:
+                flash("Impossible de supprimer : des ressources utilisent cette matière.", "danger")
+                return redirect(url_for("referentiels"))
+
+            cur.execute("DELETE FROM matiere_niveau WHERE id_matiere = %s", (id,))
+            cur.execute("DELETE FROM matiere WHERE id_matiere = %s", (id,))
+        conn.commit()
         flash("Matière supprimée.", "success")
-    else:
-        flash("Impossible de supprimer : des ressources utilisent cette matière.", "danger")
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return redirect(url_for("referentiels"))
 
 # Même principe que pour les matières, mais pour la table categorie.
@@ -439,16 +657,30 @@ def delete_file(stored):
         os.remove(path)
 
 # Récupérer les listes nécessaires aux menus déroulants du formulaire ressource.
+# Chaque matière contient une chaîne `niveaux` (ex. "1ère année, 2ème année").
 def get_referentiels():
     conn = get_db()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM matiere ORDER BY niveau, nom")
+            cur.execute("""
+                SELECT
+                    m.id_matiere,
+                    m.nom,
+                    GROUP_CONCAT(mn.niveau ORDER BY mn.niveau SEPARATOR ', ') AS niveaux
+                FROM matiere m
+                LEFT JOIN matiere_niveau mn
+                    ON m.id_matiere = mn.id_matiere
+                GROUP BY m.id_matiere, m.nom
+                ORDER BY m.nom
+            """)
             matieres = cur.fetchall()
+
             cur.execute("SELECT * FROM categorie ORDER BY nom")
             categories = cur.fetchall()
+
     finally:
         conn.close()
+
     return matieres, categories
 
 # Chercher une ressource par son identifiant. Renvoie une ligne ou None.
@@ -468,14 +700,54 @@ def lire_formulaire(matieres, categories):
     description = request.form.get("description", "").strip()
     id_matiere = request.form.get("id_matiere", "")
     id_categorie = request.form.get("id_categorie", "")
+    niveau = request.form.get("niveau", "").strip()
+    diplome = request.form.get("diplome", "").strip()
+    nouvelle_matiere = request.form.get("nouvelle_matiere", "").strip()
+
     erreurs = []
+
     if not titre:
         erreurs.append("Le titre est obligatoire.")
-    if id_matiere not in {str(m["id_matiere"]) for m in matieres}:
-        erreurs.append("Matière invalide.")
+
+    niveaux_valides = ["1ère année", "2ème année", "3ème année"]
+    diplomes_valides = ["GT", "IDSD", "GII", "GEC"]
+
+    if niveau not in niveaux_valides:
+        erreurs.append("Niveau invalide.")
+
+    if diplome not in diplomes_valides:
+        erreurs.append("Diplôme invalide.")
+
+    if not nouvelle_matiere:
+        if id_matiere not in {str(m["id_matiere"]) for m in matieres}:
+            erreurs.append("Matière invalide.")
+
     if id_categorie not in {str(c["id_categorie"]) for c in categories}:
         erreurs.append("Catégorie invalide.")
-    return titre, description, id_matiere, id_categorie, erreurs
+
+    return titre, description, id_matiere, id_categorie, niveau, diplome, nouvelle_matiere, erreurs
+
+# Crée la matière si elle n'existe pas (comparaison sans tenir compte des majuscules),
+# puis l'associe au niveau choisi dans matiere_niveau (sans doublon).
+# Utilise le curseur de la transaction en cours. Renvoie l'id de la matière.
+def get_ou_creer_matiere(cur, nom, niveau):
+    cur.execute(
+        "SELECT id_matiere FROM matiere WHERE LOWER(nom) = LOWER(%s)",
+        (nom,)
+    )
+    resultat = cur.fetchone()
+
+    if resultat:
+        id_matiere = resultat["id_matiere"]
+    else:
+        cur.execute("INSERT INTO matiere (nom) VALUES (%s)", (nom,))
+        id_matiere = cur.lastrowid
+
+    cur.execute(
+        "INSERT IGNORE INTO matiere_niveau (id_matiere, niveau) VALUES (%s, %s)",
+        (id_matiere, niveau)
+    )
+    return id_matiere
 
 # ================================================================
 # 6) PUBLIER UNE NOUVELLE RESSOURCE
@@ -485,9 +757,14 @@ def lire_formulaire(matieres, categories):
 @role_required("etudiant", "professeur", "admin")
 def ajouter():
     matieres, categories = get_referentiels()
+
     if request.method == "POST":
-        titre, description, id_matiere, id_categorie, erreurs = lire_formulaire(matieres, categories)
+        titre, description, id_matiere, id_categorie, niveau, diplome, nouvelle_matiere, erreurs = lire_formulaire(
+            matieres, categories
+        )
+
         fichier = request.files.get("fichier")
+
         if not fichier or not fichier.filename:
             erreurs.append("Veuillez choisir un fichier.")
         elif not allowed_file(fichier.filename):
@@ -496,29 +773,71 @@ def ajouter():
         if erreurs:
             for e in erreurs:
                 flash(e, "danger")
-            form = {"titre": titre, "description": description,
-                    "id_matiere": id_matiere, "id_categorie": id_categorie}
-            return render_template("ressource_form.html", ressource=form, edition=False,
-                                   matieres=matieres, categories=categories)
 
-        stored, ext, taille = save_upload(fichier)
+            form = {
+                "titre": titre,
+                "description": description,
+                "id_matiere": id_matiere,
+                "id_categorie": id_categorie,
+                "niveau": niveau,
+                "diplome": diplome
+            }
+
+            return render_template(
+                "ressource_form.html",
+                ressource=form,
+                edition=False,
+                matieres=matieres,
+                categories=categories
+            )
+
         conn = get_db()
+        stored = None
+
         try:
             with conn.cursor() as cur:
+
+                # Nouvelle matière : création + association au niveau choisi
+                if nouvelle_matiere:
+                    id_matiere = get_ou_creer_matiere(cur, nouvelle_matiere, niveau)
+
+                stored, ext, taille = save_upload(fichier)
+
                 cur.execute(
-                    "INSERT INTO ressource (titre, description, nom_fichier, format, taille, "
-                    "id_auteur, id_matiere, id_categorie) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (titre, description, stored, ext, taille,
-                     current_user.id, id_matiere, id_categorie),
+                    """
+                    INSERT INTO ressource
+                    (titre, description, nom_fichier, format, taille,
+                     id_auteur, id_matiere, id_categorie, niveau, diplome)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        titre, description, stored, ext, taille,
+                        current_user.id, id_matiere, id_categorie,
+                        niveau, diplome
+                    )
                 )
+
             conn.commit()
+
+        except Exception:
+            conn.rollback()
+            if stored:
+                delete_file(stored)
+            raise
+
         finally:
             conn.close()
+
         flash("Ressource publiée.", "success")
         return redirect(url_for("mes_publications"))
 
-    return render_template("ressource_form.html", ressource=None, edition=False,
-                           matieres=matieres, categories=categories)
+    return render_template(
+        "ressource_form.html",
+        ressource=None,
+        edition=False,
+        matieres=matieres,
+        categories=categories
+    )
 
 # Modifier une ressource existante : seul son auteur ou un admin peut le faire.
 @app.route("/modifier/<int:id>", methods=["GET", "POST"])
@@ -531,8 +850,12 @@ def modifier(id):
         abort(403)
 
     matieres, categories = get_referentiels()
+
     if request.method == "POST":
-        titre, description, id_matiere, id_categorie, erreurs = lire_formulaire(matieres, categories)
+        titre, description, id_matiere, id_categorie, niveau, diplome, nouvelle_matiere, erreurs = lire_formulaire(
+            matieres, categories
+        )
+
         fichier = request.files.get("fichier")
         nouveau = bool(fichier and fichier.filename)
         if nouveau and not allowed_file(fichier.filename):
@@ -541,32 +864,62 @@ def modifier(id):
         if erreurs:
             for e in erreurs:
                 flash(e, "danger")
-            form = {"titre": titre, "description": description,
-                    "id_matiere": id_matiere, "id_categorie": id_categorie,
-                    "nom_fichier": ressource["nom_fichier"]}
-            return render_template("ressource_form.html", ressource=form, edition=True,
-                                   matieres=matieres, categories=categories)
+
+            form = {
+                "titre": titre,
+                "description": description,
+                "id_matiere": id_matiere,
+                "id_categorie": id_categorie,
+                "niveau": niveau,
+                "diplome": diplome,
+                "nom_fichier": ressource["nom_fichier"]
+            }
+            return render_template(
+                "ressource_form.html",
+                ressource=form,
+                edition=True,
+                matieres=matieres,
+                categories=categories
+            )
 
         conn = get_db()
+        stored = None
+
         try:
             with conn.cursor() as cur:
+
+                # Nouvelle matière : création + association au niveau choisi
+                if nouvelle_matiere:
+                    id_matiere = get_ou_creer_matiere(cur, nouvelle_matiere, niveau)
+
                 if nouveau:
                     stored, ext, taille = save_upload(fichier)
                     cur.execute(
                         "UPDATE ressource SET titre=%s, description=%s, id_matiere=%s, "
-                        "id_categorie=%s, nom_fichier=%s, format=%s, taille=%s "
+                        "id_categorie=%s, niveau=%s, diplome=%s, "
+                        "nom_fichier=%s, format=%s, taille=%s "
                         "WHERE id_ressource=%s",
-                        (titre, description, id_matiere, id_categorie, stored, ext, taille, id),
+                        (titre, description, id_matiere, id_categorie, niveau, diplome,
+                         stored, ext, taille, id),
                     )
                 else:
                     cur.execute(
                         "UPDATE ressource SET titre=%s, description=%s, id_matiere=%s, "
-                        "id_categorie=%s WHERE id_ressource=%s",
-                        (titre, description, id_matiere, id_categorie, id),
+                        "id_categorie=%s, niveau=%s, diplome=%s "
+                        "WHERE id_ressource=%s",
+                        (titre, description, id_matiere, id_categorie, niveau, diplome, id),
                     )
             conn.commit()
+
+        except Exception:
+            conn.rollback()
+            if stored:
+                delete_file(stored)
+            raise
+
         finally:
             conn.close()
+
         if nouveau:
             delete_file(ressource["nom_fichier"])
         flash("Ressource modifiée.", "success")
@@ -597,6 +950,7 @@ def supprimer(id):
     return redirect(url_for("mes_publications"))
 
 # Afficher uniquement les ressources publiées par l’utilisateur connecté
+# (r.* contient déjà niveau et diplome)
 @app.route("/mes-publications")
 @login_required
 def mes_publications():
@@ -621,14 +975,16 @@ def mes_publications():
 def fichier_trop_gros(e):
     flash("Fichier trop volumineux (10 Mo maximum).", "danger")
     return redirect(url_for("mes_publications"))
+
 # 7) CONSULTER LE DÉTAIL ET TÉLÉCHARGER UNE RESSOURCE
 # Cette requête récupère aussi les noms de matière, catégorie et auteur.
+# Le niveau et le diplôme viennent de r.* (colonnes de la table ressource).
 def get_ressource_detail(id):
     conn = get_db()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT r.*, m.nom AS matiere, m.niveau AS niveau, c.nom AS categorie, "
+                "SELECT r.*, m.nom AS matiere, c.nom AS categorie, "
                 "u.nom AS auteur_nom, u.prenom AS auteur_prenom "
                 "FROM ressource r "
                 "JOIN matiere m ON r.id_matiere = m.id_matiere "

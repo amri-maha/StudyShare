@@ -1,0 +1,89 @@
+{% extends "espace.html" %}
+{% block title %}Ressources{% endblock %}
+
+{% block sidebar %}
+  {% set actif = 'ressources' %}
+  {% include "_sidebar_admin.html" %}
+{% endblock %}
+
+{% block espace %}
+<h2 class="mb-3">Ressources</h2>
+
+<form method="GET" class="row g-2 mb-4">
+  <div class="col-md-4">
+    <input name="q" class="form-control" placeholder="Titre ou mot-clé"
+           value="{{ request.args.get('q', '') }}">
+  </div>
+  <div class="col-md-2">
+    <select name="matiere" class="form-select">
+      <option value="">Matière : toutes</option>
+      {% for m in matieres %}
+        <option value="{{ m.id }}" {% if request.args.get('matiere') == m.id|string %}selected{% endif %}>{{ m.nom }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="niveau" class="form-select">
+      <option value="">Niveau : tous</option>
+      {% for n in niveaux %}
+        <option value="{{ n }}" {% if request.args.get('niveau') == n %}selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="diplome" class="form-select">
+      <option value="">Diplôme : tous</option>
+      {% for d in diplomes %}
+        <option value="{{ d }}" {% if request.args.get('diplome') == d %}selected{% endif %}>{{ d }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="categorie" class="form-select">
+      <option value="">Type : tous</option>
+      {% for c in categories %}
+        <option value="{{ c.id }}" {% if request.args.get('categorie') == c.id|string %}selected{% endif %}>{{ c.nom }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-12">
+    <button class="btn btn-primary">Rechercher</button>
+    <a href="{{ url_for('admin_ressources') }}" class="btn btn-outline-secondary">Réinitialiser</a>
+  </div>
+</form>
+
+<p class="text-muted">{{ ressources|length }} ressource(s)</p>
+
+<div class="table-responsive">
+  <table class="table table-sm align-middle">
+    <thead>
+      <tr>
+        <th>Titre</th><th>Matière</th><th>Niveau</th><th>Diplôme</th>
+        <th>Type</th><th>Auteur</th><th>Statut</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in ressources %}
+      <tr>
+        <td><a href="{{ url_for('detail', id=r.id) }}">{{ r.titre }}</a></td>
+        <td>{{ r.matiere }}</td>
+        <td>{{ r.niveau }}</td>
+        <td>{{ r.diplome }}</td>
+        <td>{{ r.categorie }}</td>
+        <td>{{ r.auteur }}</td>
+        <td>{{ r.statut }}</td>
+        <td class="text-end text-nowrap">
+          <a href="{{ url_for('modifier', id=r.id) }}" class="btn btn-sm btn-outline-primary">Modifier</a>
+          <form method="POST" action="{{ url_for('supprimer', id=r.id) }}" class="d-inline"
+                onsubmit="return confirm('Supprimer cette ressource ?');">
+            <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="text-muted">Aucune ressource.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
