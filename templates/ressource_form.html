@@ -3,34 +3,6 @@
 
 {% block title %}{{ 'Modifier' if edition else 'Ajouter' }} une ressource{% endblock %}
 
-{% block sidebar %}
-  {% if current_user.role == 'admin' %}
-    {% set actif = 'publier' %}
-    {% include "_sidebar_admin.html" %}
-
-  {% elif current_user.role == 'professeur' %}
-    <div class="side-titre">Espace professeur</div>
-    <a class="side-lien" href="{{ url_for('espace_professeur') }}">Tableau de bord</a>
-    <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
-    <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
-  {% else %}
-  
-    <div class="side-titre">Navigation</div>
-    <a class="side-lien" href="{{ url_for('espace_etudiant') }}">Ressources</a>
-    <a class="side-lien" href="{{ url_for('espace_etudiant', favoris=1) }}">Mes favoris <span class="compteur">{{ nb_favoris }}</span></a>
-    <a class="side-lien" href="{{ url_for('mes_publications') }}">Mes publications</a>
-    <a class="side-lien actif" href="{{ url_for('ajouter') }}">Publier une ressource</a>
-
-    {% if favoris_recents %}
-      <div class="side-fav">
-        <div class="side-titre" style="margin-left:0">Favoris récents</div>
-        {% for f in favoris_recents %}
-          <a href="{{ url_for('detail', id=f.id) }}">{{ f.titre }}</a>
-        {% endfor %}
-      </div>
-    {% endif %}
-  {% endif %}
-{% endblock %}
 
 {% block espace %}
 <div class="row justify-content-center">
@@ -115,9 +87,9 @@
       </div>
 
       <div class="mb-3">
-        <label class="form-label">Fichier (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT – 10 Mo max)</label>
+        <label class="form-label">Fichier (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT, IPYNB – 15 Mo max)</label>
         <input type="file" name="fichier" class="form-control"
-               accept=".pdf,.docx,.pptx,.doc,.ppt,.xlsx,.txt"
+               accept=".pdf,.docx,.pptx,.doc,.ppt,.xlsx,.txt,.ipynb"
                {{ '' if edition else 'required' }}>
         {% if edition %}
           <div class="form-text">Laisse vide pour garder le fichier actuel.</div>

@@ -116,6 +116,9 @@ def espace_etudiant():
     if request.args.get("niveau"):
         sql += " AND r.niveau = %s"
         params.append(request.args["niveau"])
+    if request.args.get("diplome"):
+        sql += " AND r.diplome = %s"
+        params.append(request.args["diplome"])
     if request.args.get("categorie"):
         sql += " AND r.id_categorie = %s"
         params.append(request.args["categorie"])
@@ -125,21 +128,21 @@ def espace_etudiant():
         params.append(uid)
     sql += " ORDER BY r.date_publication DESC"
 
-    ressources = run_read(sql, params)
+    ressources, pagination = paginer(sql, params)
     matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
     niveaux = ["1ère année", "2ème année", "3ème année"]
+    diplomes = ["GT", "IDSD", "GII", "GEC"]
     nb_favoris = run_read("SELECT COUNT(*) AS n FROM favori WHERE id_utilisateur = %s",
                           (uid,), one=True)["n"]
     favoris_recents = run_read(
         "SELECT r.id_ressource AS id, r.titre FROM favori f "
         "JOIN ressource r ON r.id_ressource = f.id_ressource "
         "WHERE f.id_utilisateur = %s ORDER BY f.date_ajout DESC LIMIT 3", (uid,))
-    return render_template("etudiant.html", ressources=ressources, matieres=matieres,
-                           categories=categories, niveaux=niveaux, nb_favoris=nb_favoris,
+    return render_template("etudiant.html", ressources=ressources, pagination=pagination,
+                           matieres=matieres, categories=categories, niveaux=niveaux,
+                           diplomes=diplomes, nb_favoris=nb_favoris,
                            favoris_recents=favoris_recents)
-
-
 # Espace professeur : ses publications, quelques statistiques et le formulaire de dépôt.
 @app.route("/espace-professeur")
 @role_required("professeur")
@@ -172,7 +175,7 @@ def espace_professeur():
         params.append(request.args["categorie"])
     sql += " ORDER BY r.date_publication DESC"
 
-    ressources = run_read(sql, params)
+    ressources, pagination = paginer(sql, params)
 
     # Statistiques personnelles du professeur (ses propres publications)
     mes = run_read(
@@ -191,7 +194,7 @@ def espace_professeur():
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
     niveaux = ["1ère année", "2ème année", "3ème année"]
     diplomes = ["GT", "IDSD", "GII", "GEC"]
-    return render_template("professeur.html", ressources=ressources, stats=stats,
+    return render_template("professeur.html", ressources=ressources, pagination=pagination, stats=stats,
                            matieres=matieres, categories=categories,
                            niveaux=niveaux, diplomes=diplomes)
 
@@ -227,6 +230,9 @@ def statistiques():
         "SELECT c.nom AS libelle, COUNT(*) AS n FROM ressource r "
         "JOIN categorie c ON c.id_categorie = r.id_categorie "
         "WHERE r.statut = 'publie' GROUP BY c.id_categorie, c.nom ORDER BY n DESC"))
+    for l in par_categorie:
+        l["couleur"] = couleur_categorie(l["libelle"])
+    
     par_matiere = avec_pct(run_read(
         "SELECT m.nom AS libelle, COUNT(*) AS n FROM ressource r "
         "JOIN matiere m ON m.id_matiere = r.id_matiere "
@@ -242,6 +248,7 @@ def statistiques():
                            top_ressources=top_ressources)
 
 
+# Espace admin : liste de toutes les ressources (publiées ou masquées) avec filtres.
 # Espace admin : liste de toutes les ressources (publiées ou masquées) avec filtres.
 @app.route("/admin/ressources")
 @role_required("admin")
@@ -275,14 +282,14 @@ def admin_ressources():
         params.append(request.args["categorie"])
     sql += " ORDER BY r.date_publication DESC"
 
-    ressources = run_read(sql, params)
+    ressources, pagination = paginer(sql, params)
     matieres = run_read("SELECT id_matiere AS id, nom FROM matiere ORDER BY nom")
     categories = run_read("SELECT id_categorie AS id, nom FROM categorie ORDER BY nom")
     niveaux = ["1ère année", "2ème année", "3ème année"]
     diplomes = ["GT", "IDSD", "GII", "GEC"]
     return render_template("admin_ressources.html", ressources=ressources,
-                           matieres=matieres, categories=categories,
-                           niveaux=niveaux, diplomes=diplomes)
+                           pagination=pagination, matieres=matieres,
+                           categories=categories, niveaux=niveaux, diplomes=diplomes)
 
 # Espace administrateur : comptes, rôles, signalements et référentiels.
 @app.route("/espace-admin")
@@ -441,6 +448,49 @@ def run_read(sql, params=(), one=False):
             return cur.fetchone() if one else cur.fetchall()
     finally:
         conn.close()
+
+PAR_PAGE = 9
+
+def paginer(sql, params):
+    """Découpe une requête SELECT en pages. Renvoie (lignes, infos_pagination)."""
+    page = request.args.get("page", 1, type=int)
+    if page < 1:
+        page = 1
+
+    total = run_read("SELECT COUNT(*) AS n FROM (" + sql + ") AS t",
+                     params, one=True)["n"]
+    nb_pages = max(1, -(-total // PAR_PAGE))   # division arrondie au supérieur
+    page = min(page, nb_pages)
+
+    lignes = run_read(sql + " LIMIT %s OFFSET %s",
+                      list(params) + [PAR_PAGE, (page - 1) * PAR_PAGE])
+
+    # Filtres actuels (sans "page") pour les garder dans les liens
+    args = request.args.to_dict()
+    args.pop("page", None)
+
+    return lignes, {"page": page, "nb_pages": nb_pages, "total": total, "args": args}
+# Couleurs des catégories (badges et graphiques). Une catégorie inconnue
+# reçoit une couleur de la liste par défaut, toujours la même pour un même nom.
+COULEURS_CATEGORIES = {
+    "Cours": "#1A098A",
+    "TD": "#E7117C",
+    "TP": "#3D1670",
+    "Examen": "#D1078EAD",
+    "Résumé": "#772A82",
+    "Corrigé": "#0960BE",
+}
+COULEURS_PAR_DEFAUT = ["#E11D48", "#0284C7", "#772A82", "#DB2777", "#4F46E5", "#BE123C"]
+
+def couleur_categorie(nom):
+    if nom in COULEURS_CATEGORIES:
+        return COULEURS_CATEGORIES[nom]
+    return COULEURS_PAR_DEFAUT[sum(ord(c) for c in nom) % len(COULEURS_PAR_DEFAUT)]
+
+# Rend couleur_categorie() utilisable dans tous les templates.
+@app.context_processor
+def outils_templates():
+    return {"couleur_categorie": couleur_categorie}
 
 # ================================================================
 # 4) ADMIN : AFFICHER ET GÉRER LES RÉFÉRENTIELS
@@ -794,7 +844,7 @@ def ajouter():
         if not fichier or not fichier.filename:
             erreurs.append("Veuillez choisir un fichier.")
         elif not allowed_file(fichier.filename):
-            erreurs.append("Format non autorisé (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT).")
+            erreurs.append("Format non autorisé (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT, IPYNB).")
 
         if erreurs:
             for e in erreurs:
@@ -885,7 +935,7 @@ def modifier(id):
         fichier = request.files.get("fichier")
         nouveau = bool(fichier and fichier.filename)
         if nouveau and not allowed_file(fichier.filename):
-            erreurs.append("Format non autorisé (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT).")
+            erreurs.append("Format non autorisé (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT, IPYNB).")
 
         if erreurs:
             for e in erreurs:

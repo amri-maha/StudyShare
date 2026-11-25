@@ -1,11 +1,6 @@
 {% extends "espace.html" %}
 {% block title %}Statistiques{% endblock %}
 
-{% block sidebar %}
-  {% set actif = 'stats' %}
-  {% include "_sidebar_admin.html" %}
-{% endblock %}
-
 {% block espace %}
 <h2 class="mb-4">Statistiques</h2>
 
@@ -98,19 +93,20 @@
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+{% set donnees_stats = {'niveau': par_niveau, 
+                        'diplome': par_diplome,
+                        'categorie': par_categorie, 
+                        'matiere': par_matiere,
+                        'role': par_role} %}
+<div id="donnees-stats" data-stats='{{ donnees_stats|tojson }}' hidden></div>
 <script>
-const donnees = {
-  niveau:    {{ par_niveau|tojson }},
-  diplome:   {{ par_diplome|tojson }},
-  categorie: {{ par_categorie|tojson }},
-  matiere:   {{ par_matiere|tojson }},
-  role:      {{ par_role|tojson }}
-};
+const donnees = JSON.parse(document.getElementById("donnees-stats").dataset.stats);
 
-const PALETTE = ["#7c3aed", "#a78bfa", "#4c1d95", "#c026d3",
-                 "#6366f1", "#f59e0b", "#10b981", "#ef4444"];
 
-function creer(id, type, lignes, horizontal) {
+const PALETTE = ["#8B5CF6", "#EC4899", "#3B82F6", "#EF4444",
+                 "#D946EF", "#6366F1", "#F43F5E", "#0EA5E9"];
+
+function creer(id, type, lignes, horizontal, multicolore) {
   const canvas = document.getElementById(id);
 
   if (!lignes.length) {
@@ -119,14 +115,18 @@ function creer(id, type, lignes, horizontal) {
   }
 
   const circulaire = (type === "doughnut");
+  const couleurs = lignes.map((l, i) => l.couleur || PALETTE[i % PALETTE.length]);
   const options = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { display: circulaire, position: "bottom" } }
+    plugins: { legend: { display: circulaire, position: "bottom",
+                         labels: { usePointStyle: true, padding: 14 } } }
   };
 
-  if (!circulaire) {
-    const axe = { beginAtZero: true, ticks: { precision: 0 } };
+  if (circulaire) {
+    options.cutout = "62%";
+  } else {
+    const axe = { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "#F3E8FF" } };
     options.scales = horizontal ? { x: axe } : { y: axe };
     if (horizontal) options.indexAxis = "y";
   }
@@ -138,18 +138,20 @@ function creer(id, type, lignes, horizontal) {
       datasets: [{
         label: "Nombre",
         data: lignes.map(l => l.n),
-        backgroundColor: circulaire ? PALETTE.slice(0, lignes.length) : PALETTE[0],
-        borderWidth: 0
+        backgroundColor: (circulaire || multicolore) ? couleurs : PALETTE[0],
+        borderColor: "#ffffff",
+        borderWidth: circulaire ? 3 : 0,
+        borderRadius: 6
       }]
     },
     options: options
   });
 }
 
-creer("g-niveau",    "bar",      donnees.niveau,    false);
-creer("g-diplome",   "doughnut", donnees.diplome,   false);
-creer("g-categorie", "doughnut", donnees.categorie, false);
-creer("g-matiere",   "bar",      donnees.matiere,   true);
-creer("g-role",      "doughnut", donnees.role,      false);
+creer("g-niveau",    "bar",      donnees.niveau,    false, true);
+creer("g-diplome",   "doughnut", donnees.diplome,   false, false);
+creer("g-categorie", "doughnut", donnees.categorie, false, false);
+creer("g-matiere",   "bar",      donnees.matiere,   true,  false);
+creer("g-role",      "doughnut", donnees.role,      false, false);
 </script>
 {% endblock %}

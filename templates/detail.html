@@ -3,7 +3,7 @@
 {% block espace %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <a href="{{ url_for('mes_publications') }}" class="text-decoration-none">&larr; Retour</a>
+    <a href="{{ request.referrer or url_for('espace') }}" class="text-decoration-none">&larr; Retour</a>
 
     <div class="card shadow-sm mt-3">
       <div class="card-body">
@@ -14,7 +14,7 @@
 
         <p class="mt-2">
           <span class="badge bg-primary">{{ r.categorie }}</span>
-          <span class="badge bg-info text-dark">{{ r.matiere }} ({{ r.niveau }})</span>
+          <span class="badge bg-info text-dark">{{ r.matiere }} ({{ r.niveau }} - {{ r.diplome }})</span>
           {% if r.statut == 'masque' %}<span class="badge bg-warning text-dark">Masquée</span>{% endif %}
         </p>
 

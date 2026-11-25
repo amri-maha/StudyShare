@@ -1,0 +1,29 @@
+{% if pagination.nb_pages > 1 %}
+<nav aria-label="Pagination" class="mt-4">
+  <ul class="pagination justify-content-center flex-wrap">
+    <li class="page-item {{ 'disabled' if pagination.page == 1 }}">
+      <a class="page-link"
+         href="{{ url_for(request.endpoint, page=pagination.page - 1, **pagination.args) }}">&laquo;</a>
+    </li>
+
+    {% for p in range(1, pagination.nb_pages + 1) %}
+      {% if p == 1 or p == pagination.nb_pages or (p - pagination.page)|abs <= 2 %}
+        <li class="page-item {{ 'active' if p == pagination.page }}">
+          <a class="page-link"
+             href="{{ url_for(request.endpoint, page=p, **pagination.args) }}">{{ p }}</a>
+        </li>
+      {% elif (p - pagination.page)|abs == 3 %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+      {% endif %}
+    {% endfor %}
+
+    <li class="page-item {{ 'disabled' if pagination.page == pagination.nb_pages }}">
+      <a class="page-link"
+         href="{{ url_for(request.endpoint, page=pagination.page + 1, **pagination.args) }}">&raquo;</a>
+    </li>
+  </ul>
+  <p class="text-center text-muted small mb-0">
+    Page {{ pagination.page }} sur {{ pagination.nb_pages }} ({{ pagination.total }} ressources)
+  </p>
+</nav>
+{% endif %}

@@ -1,11 +1,6 @@
 {% extends "espace.html" %}
 {% block title %}Ressources{% endblock %}
 
-{% block sidebar %}
-  {% set actif = 'ressources' %}
-  {% include "_sidebar_admin.html" %}
-{% endblock %}
-
 {% block espace %}
 <h2 class="mb-3">Ressources</h2>
 
@@ -52,7 +47,7 @@
   </div>
 </form>
 
-<p class="text-muted">{{ ressources|length }} ressource(s)</p>
+<p class="text-muted">{{ pagination.total }} ressource(s)</p>
 
 <div class="table-responsive">
   <table class="table table-sm align-middle">
@@ -69,7 +64,7 @@
         <td>{{ r.matiere }}</td>
         <td>{{ r.niveau }}</td>
         <td>{{ r.diplome }}</td>
-        <td>{{ r.categorie }}</td>
+        <td><span class="badge" style="background-color: {{ couleur_categorie(r.categorie) }};">{{ r.categorie }}</span></td>
         <td>{{ r.auteur }}</td>
         <td>{{ r.statut }}</td>
         <td class="text-end text-nowrap">
@@ -86,4 +81,6 @@
     </tbody>
   </table>
 </div>
+
+{% include "_pagination.html" %}
 {% endblock %}

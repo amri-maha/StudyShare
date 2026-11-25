@@ -34,6 +34,14 @@
       </select>
     </div>
     <div class="col-lg-2 col-md-4">
+      <select name="diplome" class="form-select">
+        <option value="">Diplôme : tous</option>
+        {% for d in diplomes %}
+        <option value="{{ d }}" {% if request.args.get('diplome') == d %}selected{% endif %}>{{ d }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-lg-2 col-md-4">
       <select name="categorie" class="form-select">
         <option value="">Type : tous</option>
         {% for c in categories %}
@@ -41,16 +49,19 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-lg-2"><button class="btn btn-primary w-100">Rechercher</button></div>
+    <div class="col-12">
+      <button class="btn btn-primary">Rechercher</button>
+      <a href="{{ url_for('espace_etudiant') }}" class="btn btn-outline-primary">Réinitialiser</a>
+    </div>
   </div>
 </form>
 
-<div class="compte-res">{{ ressources|length }} ressource{{ 's' if ressources|length > 1 }} trouvée{{ 's' if ressources|length > 1 }}</div>
-
+<div class="compte-res">{{ pagination.total }} ressource{{ 's' if pagination.total > 1 }} trouvée{{ 's' if pagination.total > 1 }}</div>
 {% if ressources %}
 <div class="grille-3">
   {% for r in ressources %}{{ carte(r) }}{% endfor %}
 </div>
+{% include "_pagination.html" %}
 {% else %}
 <div class="boite text-center text-secondary">Aucune ressource ne correspond à votre recherche.</div>
 {% endif %}

@@ -59,8 +59,7 @@
   </div>
 </form>
 
-<p class="text-muted">{{ ressources|length }} ressource(s)</p>
-
+<p class="text-muted">{{ pagination.total }} ressource(s)</p>
 <div class="boite mb-4">
   {% if ressources %}
   <div class="table-responsive">
@@ -90,6 +89,7 @@
       {% endfor %}
     </table>
   </div>
+  {% include "_pagination.html" %}
   {% else %}
   <p class="text-secondary mb-0 text-center">Aucune ressource trouvée.</p>
   {% endif %}

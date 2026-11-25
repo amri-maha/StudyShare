@@ -1,9 +1,11 @@
+{% set ep = request.endpoint %}
 <div class="side-titre">Administration</div>
-<a class="side-lien {{ 'actif' if actif == 'dashboard' }}" href="{{ url_for('espace_admin') }}">Tableau de bord</a>
+<a class="side-lien {{ 'actif' if ep == 'espace_admin' }}" href="{{ url_for('espace_admin') }}">Tableau de bord</a>
 <a class="side-lien" href="{{ url_for('espace_admin') }}#utilisateurs">Utilisateurs et rôles</a>
-<a class="side-lien {{ 'actif' if actif == 'ressources' }}" href="{{ url_for('admin_ressources') }}">Ressources</a>
-<a class="side-lien {{ 'actif' if actif == 'referentiels' }}" href="{{ url_for('referentiels') }}">Gestion des catégories et matières</a>
-<a class="side-lien {{ 'actif' if actif == 'stats' }}" href="{{ url_for('statistiques') }}">Statistiques</a>
+<a class="side-lien {{ 'actif' if ep == 'admin_ressources' }}" href="{{ url_for('admin_ressources') }}">Ressources</a>
+<a class="side-lien {{ 'actif' if ep == 'referentiels' }}" href="{{ url_for('referentiels') }}">Gestion des catégories et matières</a>
+<a class="side-lien {{ 'actif' if ep == 'statistiques' }}" href="{{ url_for('statistiques') }}">Statistiques</a>
 <a class="side-lien" href="{{ url_for('espace_admin') }}#signalements">Signalements
   {% if stats is defined and stats.signalements %}<span class="compteur">{{ stats.signalements }}</span>{% endif %}</a>
-<a class="side-lien {{ 'actif' if actif == 'publier' }}" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+<a class="side-lien {{ 'actif' if ep in ('mes_publications', 'modifier') }}" href="{{ url_for('mes_publications') }}">Mes publications</a>
+<a class="side-lien {{ 'actif' if ep == 'ajouter' }}" href="{{ url_for('ajouter') }}">Publier une ressource</a>
