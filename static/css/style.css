@@ -494,9 +494,12 @@ h1, h2, h3, h4 {
 
 .res-bas {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-top: .6rem;
+  justify-content: flex-start;   
+  gap: .5rem;                    
+
+.res-bas .sig {
+  margin-left: auto;       
 }
 
 .sig {
@@ -834,4 +837,21 @@ select {
   .btn-lg {
     padding: .6rem 1rem;
   }
+}
+/* Champ mot de passe avec œil */
+.champ-mdp { position: relative; }
+.champ-mdp input { padding-right: 2.75rem; }   /* le texte ne passe pas sous l'œil */
+.champ-mdp .oeil {
+  position: absolute;
+  top: 50%;
+  right: .75rem;
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #6b6b80;
+  cursor: pointer;
+  line-height: 0;
+}
+.champ-mdp .oeil:hover { color: #7c3aed; }
 }

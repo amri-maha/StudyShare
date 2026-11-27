@@ -3,3 +3,4 @@
 <a class="side-lien {{ 'actif' if ep == 'espace_professeur' }}" href="{{ url_for('espace_professeur') }}">Tableau de bord</a>
 <a class="side-lien {{ 'actif' if ep in ('mes_publications', 'modifier') }}" href="{{ url_for('mes_publications') }}">Mes publications</a>
 <a class="side-lien {{ 'actif' if ep == 'ajouter' }}" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+<a class="side-lien {{ 'actif' if ep == 'profil' }}" href="{{ url_for('profil') }}">Mon profil</a>

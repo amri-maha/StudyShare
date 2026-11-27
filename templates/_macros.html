@@ -11,6 +11,10 @@
   <div class="res-meta">{{ r.matiere }} · {{ r.niveau }}</div>
   <div class="res-aut">Publié par {{ r.auteur }}, le {{ r.date_publication.strftime('%d/%m/%Y') }}</div>
   <div class="res-bas">
+    {% if r.format in ['pdf', 'txt', 'ipynb'] %}
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('voir', id=r.id) }}"
+         target="_blank" rel="noopener">Voir</a>
+    {% endif %}
     <a class="btn btn-primary btn-sm" href="{{ url_for('telecharger', id=r.id) }}">Télécharger</a>
     <a href="#" class="sig" data-bs-toggle="modal" data-bs-target="#modalSignal"
        data-action="{{ url_for('signaler', id=r.id) }}">Signaler</a>

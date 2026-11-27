@@ -9,3 +9,4 @@
   {% if stats is defined and stats.signalements %}<span class="compteur">{{ stats.signalements }}</span>{% endif %}</a>
 <a class="side-lien {{ 'actif' if ep in ('mes_publications', 'modifier') }}" href="{{ url_for('mes_publications') }}">Mes publications</a>
 <a class="side-lien {{ 'actif' if ep == 'ajouter' }}" href="{{ url_for('ajouter') }}">Publier une ressource</a>
+<a class="side-lien {{ 'actif' if ep == 'profil' }}" href="{{ url_for('profil') }}">Mon profil</a>

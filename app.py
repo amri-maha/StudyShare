@@ -26,11 +26,13 @@ def memoriser_derniere_page():
     if (
         current_user.is_authenticated
         and request.method == "GET"
-        and request.endpoint not in ("index", "login", "register", "logout", "static")
+        # endpoint None = adresse qui n'existe pas (ex. requêtes automatiques de Chrome)
+        and request.endpoint is not None
+        # on ne mémorise pas les pages d'accueil, de connexion, ni les fichiers (voir, télécharger)
+        and request.endpoint not in ("index", "login", "register", "logout", "static",
+                                     "voir", "telecharger")
     ):
-        session["derniere_page"] = request.full_path.rstrip("?") 
-login_manager.login_message = "Veuillez vous connecter."
-login_manager.login_message_category = "warning"
+        session["derniere_page"] = request.full_path.rstrip("?")
 # ================================================================
 # 1) UTILISATEUR CONNECTÉ ET GESTION DE LA SESSION
 #Cette classe représente un utilisateur connecté dans Flask-Login.
@@ -77,7 +79,8 @@ def index():
     if current_user.is_authenticated:
         derniere_page = session.get("derniere_page")
 
-        if derniere_page:
+        # On ignore une ancienne valeur invalide (requêtes automatiques de Chrome)
+        if derniere_page and not derniere_page.startswith("/.well-known"):
             return redirect(derniere_page)
 
         if current_user.role == "etudiant":
@@ -88,14 +91,14 @@ def index():
             return redirect(url_for("espace_admin"))
 
     return render_template("index.html")
-
 # Espace étudiant : recherche et consultation des ressources publiées,
 # avec filtres (mot-clé, matière, niveau, catégorie) et favoris.
 @app.route("/espace-etudiant")
 @role_required("etudiant")
 def espace_etudiant():
     uid = current_user.id
-    sql = ("SELECT r.id_ressource AS id, r.titre, c.nom AS categorie, m.nom AS matiere, "
+    # r.format est nécessaire pour afficher le bouton « Voir » dans les cartes
+    sql = ("SELECT r.id_ressource AS id, r.titre, r.format, c.nom AS categorie, m.nom AS matiere, "
            "r.niveau, r.diplome, CONCAT(u.prenom, ' ', u.nom) AS auteur, r.date_publication, "
            "EXISTS(SELECT 1 FROM favori f WHERE f.id_ressource = r.id_ressource "
            "AND f.id_utilisateur = %s) AS est_favori "
@@ -147,7 +150,7 @@ def espace_etudiant():
 @app.route("/espace-professeur")
 @role_required("professeur")
 def espace_professeur():
-    sql = ("SELECT r.id_ressource AS id, r.titre, r.id_auteur, r.nb_telechargements, "
+    sql = ("SELECT r.id_ressource AS id, r.titre,r.format, r.id_auteur, r.nb_telechargements, "
            "r.date_publication, c.nom AS categorie, m.nom AS matiere, r.niveau, r.diplome, "
            "CONCAT(u.prenom, ' ', u.nom) AS auteur "
            "FROM ressource r "
@@ -253,7 +256,8 @@ def statistiques():
 @app.route("/admin/ressources")
 @role_required("admin")
 def admin_ressources():
-    sql = ("SELECT r.id_ressource AS id, r.titre, r.statut, r.niveau, r.diplome, "
+    # r.format est nécessaire pour afficher le bouton « Voir » seulement pour les fichiers lisibles
+    sql = ("SELECT r.id_ressource AS id, r.titre, r.format, r.statut, r.niveau, r.diplome, "
            "c.nom AS categorie, m.nom AS matiere, "
            "CONCAT(u.prenom, ' ', u.nom) AS auteur, "
            "r.date_publication, r.nb_telechargements "
@@ -302,11 +306,12 @@ def espace_admin():
         "signalements": run_read("SELECT COUNT(*) AS n FROM signalement WHERE traite = 0",
                                  one=True)["n"],
     }
+    # Liste de tous les comptes (actif = 1 si le compte n'est pas bloqué)
     utilisateurs = run_read(
         "SELECT id_utilisateur AS id, prenom, nom, email, role, (statut = 'actif') AS actif "
         "FROM utilisateur ORDER BY date_inscription DESC")
     signalements = run_read(
-        "SELECT s.id_signalement AS id, r.titre, s.motif, "
+        "SELECT s.id_signalement AS id, r.titre, s.motif,r.format, "
         "CONCAT(u.prenom, ' ', u.nom) AS signale_par, s.date_signalement "
         "FROM signalement s "
         "JOIN ressource r ON r.id_ressource = s.id_ressource "
@@ -840,7 +845,10 @@ def ajouter():
         )
 
         fichier = request.files.get("fichier")
-
+        # Visibilité choisie dans le formulaire : par défaut la ressource est publiée
+        statut = request.form.get("statut", "publie")
+        if statut not in ("publie", "masque"):
+            statut = "publie"
         if not fichier or not fichier.filename:
             erreurs.append("Veuillez choisir un fichier.")
         elif not allowed_file(fichier.filename):
@@ -856,7 +864,8 @@ def ajouter():
                 "id_matiere": id_matiere,
                 "id_categorie": id_categorie,
                 "niveau": niveau,
-                "diplome": diplome
+                "diplome": diplome,
+                "statut": statut
             }
 
             return render_template(
@@ -883,13 +892,13 @@ def ajouter():
                     """
                     INSERT INTO ressource
                     (titre, description, nom_fichier, format, taille,
-                     id_auteur, id_matiere, id_categorie, niveau, diplome)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     id_auteur, id_matiere, id_categorie, niveau, diplome, statut)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         titre, description, stored, ext, taille,
                         current_user.id, id_matiere, id_categorie,
-                        niveau, diplome
+                        niveau, diplome, statut
                     )
                 )
 
@@ -933,6 +942,10 @@ def modifier(id):
         )
 
         fichier = request.files.get("fichier")
+        # Visibilité choisie dans le formulaire : par défaut la ressource est publiée
+        statut = request.form.get("statut", "publie")
+        if statut not in ("publie", "masque"):
+            statut = "publie"
         nouveau = bool(fichier and fichier.filename)
         if nouveau and not allowed_file(fichier.filename):
             erreurs.append("Format non autorisé (PDF, DOCX, PPTX, DOC, PPT, XLSX, TXT, IPYNB).")
@@ -947,8 +960,9 @@ def modifier(id):
                 "id_matiere": id_matiere,
                 "id_categorie": id_categorie,
                 "niveau": niveau,
-                "diplome": diplome,
-                "nom_fichier": ressource["nom_fichier"]
+                "diplome": diplome,                
+                "nom_fichier": ressource["nom_fichier"],
+                "statut": statut
             }
             return render_template(
                 "ressource_form.html",
@@ -968,22 +982,24 @@ def modifier(id):
                 if nouvelle_matiere:
                     id_matiere = get_ou_creer_matiere(cur, nouvelle_matiere, niveau)
 
+                # Avec un nouveau fichier : on met aussi à jour le fichier, son format et sa taille
                 if nouveau:
                     stored, ext, taille = save_upload(fichier)
                     cur.execute(
                         "UPDATE ressource SET titre=%s, description=%s, id_matiere=%s, "
-                        "id_categorie=%s, niveau=%s, diplome=%s, "
+                        "id_categorie=%s, niveau=%s, diplome=%s, statut=%s, "
                         "nom_fichier=%s, format=%s, taille=%s "
                         "WHERE id_ressource=%s",
-                        (titre, description, id_matiere, id_categorie, niveau, diplome,
+                        (titre, description, id_matiere, id_categorie, niveau, diplome, statut,
                          stored, ext, taille, id),
                     )
+                # Sans nouveau fichier : on garde l'ancien
                 else:
                     cur.execute(
                         "UPDATE ressource SET titre=%s, description=%s, id_matiere=%s, "
-                        "id_categorie=%s, niveau=%s, diplome=%s "
+                        "id_categorie=%s, niveau=%s, diplome=%s, statut=%s "
                         "WHERE id_ressource=%s",
-                        (titre, description, id_matiere, id_categorie, niveau, diplome, id),
+                        (titre, description, id_matiere, id_categorie, niveau, diplome, statut, id),
                     )
             conn.commit()
 
@@ -1085,22 +1101,13 @@ def peut_voir(ressource):
     return current_user.role == "admin" or ressource["id_auteur"] == current_user.id
 
 # Page de détail d’une ressource. L’identifiant est dans l’adresse URL.
+# Les vues ne sont plus comptées ici mais au clic sur le bouton « Voir » (voir plus bas).
 @app.route("/ressource/<int:id>")
 @login_required
 def detail(id):
     ressource = get_ressource_detail(id)
     if not ressource or not peut_voir(ressource):
         abort(404)
-
-    conn = get_db()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE ressource SET nb_vues = nb_vues + 1 WHERE id_ressource = %s", (id,))
-        conn.commit()
-    finally:
-        conn.close()
-    ressource["nb_vues"] += 1
-
     return render_template("detail.html", r=ressource)
 
 # Télécharger le fichier associé à la ressource après vérification des droits.
@@ -1132,6 +1139,44 @@ def telecharger(id):
         as_attachment=True, download_name=f"{nom}.{ressource['format']}",
     )
 
+# Formats que le navigateur peut afficher directement (les autres se téléchargent seulement)
+FORMATS_VISUALISABLES = {"pdf", "txt", "ipynb"}
+
+# Afficher le fichier dans le navigateur sans le télécharger.
+# Chaque ouverture augmente le compteur de vues.
+@app.route("/voir/<int:id>")
+@login_required
+def voir(id):
+    ressource = get_ressource_detail(id)
+    # 404 si la ressource n'existe pas, est masquée pour cet utilisateur
+    # ou si son format ne peut pas être affiché
+    if (not ressource or not peut_voir(ressource)
+            or ressource["format"] not in FORMATS_VISUALISABLES):
+        abort(404)
+
+    chemin = os.path.join(app.config["UPLOAD_FOLDER"], ressource["nom_fichier"])
+    if not os.path.exists(chemin):
+        flash("Le fichier est introuvable sur le serveur.", "danger")
+        return redirect(url_for("detail", id=id))
+
+    # Compter la vue
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE ressource SET nb_vues = nb_vues + 1 "
+                        "WHERE id_ressource = %s", (id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    # as_attachment=False : le navigateur ouvre le fichier au lieu de l'enregistrer
+    mimetype = "application/pdf" if ressource["format"] == "pdf" else "text/plain"
+    return send_from_directory(
+        app.config["UPLOAD_FOLDER"], ressource["nom_fichier"],
+        as_attachment=False, mimetype=mimetype,
+    )
+
+
 # Afficher une réponse 404 lorsque la page ou la ressource n’existe pas.
 @app.errorhandler(404)
 def introuvable(e):
@@ -1144,6 +1189,10 @@ def introuvable(e):
 @app.route("/favori/<int:id>", methods=["POST"])
 @login_required
 def toggle_favori(id):
+    ressource = get_ressource(id)
+    # Une ressource masquée ne peut pas être mise en favori par un autre utilisateur
+    if not ressource or not peut_voir(ressource):
+        abort(404)
     deja = run_read("SELECT 1 AS x FROM favori WHERE id_utilisateur = %s AND id_ressource = %s",
                     (current_user.id, id), one=True)
     if deja:
@@ -1160,7 +1209,8 @@ def toggle_favori(id):
 @login_required
 def signaler(id):
     ressource = get_ressource(id)
-    if not ressource:
+    # Même contrôle que pour les favoris : pas de signalement sur une ressource masquée
+    if not ressource or not peut_voir(ressource):
         abort(404)
     motif = request.form.get("motif", "").strip()
     details = request.form.get("details", "").strip()
@@ -1210,6 +1260,69 @@ def basculer_compte(id):
                   "WHERE id_utilisateur = %s", (id,))
         flash("Statut du compte modifié.", "success")
     return redirect(url_for("espace_admin"))
+
+# ================================================================
+# 9) PROFIL UTILISATEUR
+# Chaque utilisateur connecté peut modifier ses informations personnelles
+# et son mot de passe. Le rôle et le statut du compte ne se changent pas ici.
+# La page contient deux formulaires, repérés par le champ caché "action".
+@app.route("/profil", methods=["GET", "POST"])
+@login_required
+def profil():
+    if request.method == "POST":
+        action = request.form.get("action")
+
+        # ---- Formulaire 1 : informations personnelles ----
+        if action == "infos":
+            nom = request.form.get("nom", "").strip()
+            prenom = request.form.get("prenom", "").strip()
+            email = request.form.get("email", "").strip().lower()
+
+            if not nom or not prenom or not email:
+                flash("Tous les champs sont obligatoires.", "danger")
+            elif "@" not in email:
+                flash("Adresse email invalide.", "danger")
+            else:
+                # L'email doit rester unique : on ignore le compte de l'utilisateur lui-même
+                deja = run_read(
+                    "SELECT 1 AS x FROM utilisateur WHERE email = %s AND id_utilisateur <> %s",
+                    (email, current_user.id), one=True)
+                if deja:
+                    flash("Cet email est déjà utilisé par un autre compte.", "danger")
+                elif run_write(
+                        "UPDATE utilisateur SET nom = %s, prenom = %s, email = %s "
+                        "WHERE id_utilisateur = %s",
+                        (nom, prenom, email, current_user.id)):
+                    flash("Informations mises à jour.", "success")
+                else:
+                    flash("Impossible de modifier le profil.", "danger")
+
+        # ---- Formulaire 2 : changement de mot de passe ----
+        elif action == "mot_de_passe":
+            ancien = request.form.get("ancien", "")
+            nouveau = request.form.get("nouveau", "")
+            confirmation = request.form.get("confirmation", "")
+
+            # On relit le mot de passe haché dans la base pour vérifier l'ancien
+            row = run_read("SELECT mot_de_passe FROM utilisateur WHERE id_utilisateur = %s",
+                           (current_user.id,), one=True)
+
+            if not row or not check_password_hash(row["mot_de_passe"], ancien):
+                flash("L'ancien mot de passe est incorrect.", "danger")
+            elif len(nouveau) < 8:
+                flash("Le nouveau mot de passe doit contenir au moins 8 caractères.", "danger")
+            elif nouveau != confirmation:
+                flash("La confirmation ne correspond pas au nouveau mot de passe.", "danger")
+            else:
+                # Comme à l'inscription : on stocke uniquement le mot de passe haché
+                run_write("UPDATE utilisateur SET mot_de_passe = %s WHERE id_utilisateur = %s",
+                          (generate_password_hash(nouveau), current_user.id))
+                flash("Mot de passe modifié.", "success")
+
+        return redirect(url_for("profil"))
+
+    return render_template("profil.html")
+
 
 
 # Point de démarrage : ce bloc s’exécute quand on lance `python app.py`.

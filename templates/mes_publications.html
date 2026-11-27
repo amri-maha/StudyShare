@@ -18,25 +18,34 @@
   </thead>
   <tbody>
   {% for r in ressources %}
-    <tr>
-      <td><a href="{{ url_for('detail', id=r.id_ressource) }}">{{ r.titre }}</a></td>  
-      <td>{{ r.matiere }}</td>
-      <td>{{ r.niveau }}</td>
-      <td>{{ r.diplome }}</td>
-      <td><span class="badge" data-couleur="{{ couleur_categorie(r.categorie) }}">{{ r.categorie }}</span></td>      <td>{{ (r.taille / 1024)|round(1) }} Ko</td>
-      <td>{{ r.nb_vues }}</td>
-      <td>{{ r.nb_telechargements }}</td>
-      <td>{{ r.date_publication.strftime('%d/%m/%Y') }}</td>
-      <td class="text-end text-nowrap">
-        <a href="{{ url_for('detail', id=r.id_ressource) }}" class="btn btn-sm btn-outline-secondary">Voir</a>
-        
-        <a href="{{ url_for('modifier', id=r.id_ressource) }}" class="btn btn-sm btn-outline-primary">Modifier</a>
-        <form method="POST" action="{{ url_for('supprimer', id=r.id_ressource) }}" class="d-inline"
-              onsubmit="return confirm('Supprimer cette ressource ?');">
-          <button class="btn btn-sm btn-outline-danger">Supprimer</button>
-        </form>
-      </td>
-    </tr>
+  <tr>
+    <td>
+      <a href="{{ url_for('detail', id=r.id_ressource) }}">{{ r.titre }}</a>
+      {% if r.statut == 'masque' %}<span class="badge bg-secondary ms-1">Masquée</span>{% endif %}
+    </td>
+    <td>{{ r.matiere }}</td>
+    <td>{{ r.niveau }}</td>
+    <td>{{ r.diplome }}</td>
+    <td><span class="badge" data-couleur="{{ couleur_categorie(r.categorie) }}">{{ r.categorie }}</span></td>
+    <td>{{ r.format|upper }}</td>
+    <td>{{ (r.taille / 1024)|round(1) }} Ko</td>
+    <td>{{ r.nb_vues }}</td>
+    <td>{{ r.nb_telechargements }}</td>
+    <td>{{ r.date_publication.strftime('%d/%m/%Y') }}</td>
+    <td class="text-end text-nowrap">
+      {% if r.format in ['pdf', 'txt', 'ipynb'] %}
+        <a href="{{ url_for('voir', id=r.id_ressource) }}" target="_blank" rel="noopener"
+          class="btn btn-sm btn-outline-secondary">Voir</a>
+      {% endif %}
+      <a href="{{ url_for('telecharger', id=r.id_ressource) }}"
+        class="btn btn-sm btn-outline-success">Télécharger</a>
+      <a href="{{ url_for('modifier', id=r.id_ressource) }}" class="btn btn-sm btn-outline-primary">Modifier</a>
+      <form method="POST" action="{{ url_for('supprimer', id=r.id_ressource) }}" class="d-inline"
+            onsubmit="return confirm('Supprimer cette ressource ?');">
+        <button class="btn btn-sm btn-outline-danger">Supprimer</button>
+      </form>
+    </td>
+  </tr>
   {% else %}
     <tr><td colspan="11" class="text-muted">Tu n'as encore rien publié.</td></tr>
   {% endfor %}

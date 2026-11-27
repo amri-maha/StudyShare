@@ -57,7 +57,7 @@
             <option value="">-- Choisir une matière --</option>
 
             {% for m in matieres %}
-              <option value="{{ m.id_matiere }}"
+              <option value="{{ m.id_matiere }}" data-niveaux="{{ m.niveaux or '' }}"
                 {% if ressource and ressource.id_matiere|string == m.id_matiere|string %}selected{% endif %}>
                 {{ m.nom }}
               </option>
@@ -95,7 +95,20 @@
           <div class="form-text">Laisse vide pour garder le fichier actuel.</div>
         {% endif %}
       </div>
-
+      <div class="mb-3">
+        <label class="form-label d-block">Visibilité</label>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="radio" name="statut" id="statut_publie"
+                value="publie" {% if not ressource or ressource.statut != 'masque' %}checked{% endif %}>
+          <label class="form-check-label" for="statut_publie">Visible par tous</label>
+        </div>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="radio" name="statut" id="statut_masque"
+                value="masque" {% if ressource and ressource.statut == 'masque' %}checked{% endif %}>
+          <label class="form-check-label" for="statut_masque">Masquée</label>
+        </div>
+        <div class="form-text">Une ressource masquée n'est visible que par toi et l'administrateur.</div>
+      </div>
       <button class="btn btn-primary">
         {{ 'Enregistrer' if edition else 'Publier' }}
       </button>
@@ -106,35 +119,73 @@
 </div>
 
 <script>
+const selectNiveau  = document.querySelector('select[name="niveau"]');
 const selectMatiere = document.getElementById("matiere");
 const champNouvelle = document.getElementById("nouvelle_matiere");
 
-selectMatiere.addEventListener("change", function () {
-  const optionAjouter = this.querySelector('option[value="__ajouter__"]');
-  const ancienne = this.querySelector('option[data-nouvelle="1"]');
+// Copie de toutes les matières (id, nom, niveaux) lue dans le HTML
+const toutes = Array.from(selectMatiere.querySelectorAll("option[data-niveaux]")).map(o => ({
+  id: o.value,
+  nom: o.textContent.trim(),
+  niveaux: o.dataset.niveaux ? o.dataset.niveaux.split(", ") : []
+}));
 
+let nouvelleMatiere = "";   // nom saisi avec « + Ajouter une matière »
+
+// Reconstruit la liste des matières pour le niveau choisi.
+// forcer = true : garde la matière déjà sélectionnée même si elle n'est pas liée au niveau
+// (cas de la modification d'une ancienne ressource).
+function remplir(selection, forcer) {
+  const niveau = selectNiveau.value;
+  selectMatiere.innerHTML = "";
+
+  selectMatiere.add(new Option(
+    niveau ? "-- Choisir une matière --" : "-- Choisir d'abord le niveau --", ""));
+
+  toutes.forEach(m => {
+    if (niveau && (m.niveaux.includes(niveau) || (forcer && m.id === selection))) {
+      selectMatiere.add(new Option(m.nom, m.id));
+    }
+  });
+
+  if (niveau && nouvelleMatiere) {
+    selectMatiere.add(new Option(nouvelleMatiere + " (nouvelle)", "__nouvelle__"));
+  }
+  if (niveau) {
+    selectMatiere.add(new Option("+ Ajouter une matière", "__ajouter__"));
+  }
+
+  const existe = Array.from(selectMatiere.options).some(o => o.value === selection);
+  selectMatiere.value = existe ? selection : "";
+}
+
+// Changement de niveau : la matière choisie est gardée seulement si elle appartient au nouveau niveau
+selectNiveau.addEventListener("change", function () {
+  remplir(selectMatiere.value, false);
+});
+
+// Choix d'une matière
+selectMatiere.addEventListener("change", function () {
   if (this.value === "__ajouter__") {
     const nom = prompt("Saisir le nom de la nouvelle matière :");
-
-    if (ancienne) ancienne.remove();
-
     if (nom && nom.trim() !== "") {
-      const opt = document.createElement("option");
-      opt.value = "__nouvelle__";
-      opt.textContent = nom.trim() + " (nouvelle)";
-      opt.dataset.nouvelle = "1";
-      this.insertBefore(opt, optionAjouter);
-      opt.selected = true;
-      champNouvelle.value = nom.trim();
+      nouvelleMatiere = nom.trim();
+      champNouvelle.value = nouvelleMatiere;
+      remplir("__nouvelle__", false);
     } else {
-      this.value = "";
+      nouvelleMatiere = "";
       champNouvelle.value = "";
+      remplir("", false);
     }
   } else if (this.value !== "__nouvelle__") {
     // Une matière existante a été choisie : on annule la nouvelle matière
+    nouvelleMatiere = "";
     champNouvelle.value = "";
-    if (ancienne) ancienne.remove();
+    remplir(this.value, false);
   }
 });
+
+// Au chargement : on applique le filtre en gardant la matière déjà choisie
+remplir(selectMatiere.value, true);
 </script>
 {% endblock %}

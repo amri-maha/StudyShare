@@ -1,0 +1,78 @@
+{% extends "espace.html" %}
+
+{% block title %}Mon profil, StudyShare{% endblock %}
+
+{% block espace %}
+<div class="entete">
+  <div>
+    <h2>Mon profil</h2>
+    <p>Modifiez vos informations personnelles et votre mot de passe.</p>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <!-- Informations personnelles -->
+  <div class="col-lg-6">
+    <form method="POST" class="boite">
+      <input type="hidden" name="action" value="infos">
+      <h5 class="mb-3">Informations personnelles</h5>
+
+      <div class="mb-3">
+        <label class="form-label">Prénom</label>
+        <input type="text" name="prenom" class="form-control" maxlength="50" required
+               value="{{ current_user.prenom }}">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Nom</label>
+        <input type="text" name="nom" class="form-control" maxlength="50" required
+               value="{{ current_user.nom }}">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Email</label>
+        <input type="email" name="email" class="form-control" required
+               value="{{ current_user.email }}">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Rôle</label>
+        <input type="text" class="form-control" value="{{ current_user.role }}" disabled>
+        <div class="form-text">Le rôle ne peut être modifié que par l'administrateur.</div>
+      </div>
+
+      <button class="btn btn-primary">Enregistrer</button>
+    </form>
+  </div>
+
+  <!-- Mot de passe -->
+  <div class="col-lg-6">
+    <form method="POST" class="boite">
+      <input type="hidden" name="action" value="mot_de_passe">
+      <h5 class="mb-3">Changer le mot de passe</h5>
+
+      <div class="mb-3">
+        <label class="form-label">Ancien mot de passe</label>
+        <input type="password" name="ancien" class="form-control" required>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Nouveau mot de passe</label>
+        <input type="password" name="nouveau" class="form-control" minlength="8" required>
+        <div class="form-text">8 caractères minimum.</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Confirmer le nouveau mot de passe</label>
+        <input type="password" name="confirmation" class="form-control" minlength="8" required>
+      </div>
+
+      <button class="btn btn-primary">Modifier le mot de passe</button>
+    </form>
+  </div>
+
+</div>
+
+<script src="{{ url_for('static', filename='js/oeil.js') }}"></script>
+{% endblock %}
