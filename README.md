@@ -45,7 +45,7 @@ La structure complète est dans `database.sql`.
 - Mots de passe hachés avant stockage
 - Contrôle du rôle sur chaque page sensible
 - Requêtes SQL paramétrées contre l'injection
-- Téléversement contrôlé : extensions autorisées, 15 Mo maximum, noms de fichiers uniques
+- Téléversement contrôlé : extensions autorisées, 10 Mo maximum, noms de fichiers uniques
 - Accès aux ressources masquées limité à l'auteur et à l'administrateur
 
 ## Formats acceptés
